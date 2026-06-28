@@ -43,6 +43,11 @@ export function Editor({ page, onMetaChange }: EditorProps) {
   const titleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Evita autoguardar inmediatamente después de cargar los bloques del servidor.
   const skipSave = useRef(false);
+  // Espejo del estado `slash` para leerlo sin recrear callbacks (evita closures obsoletos).
+  const slashRef = useRef<SlashState | null>(null);
+  useEffect(() => {
+    slashRef.current = slash;
+  });
 
   // ---- Carga de bloques al cambiar de página ----
   useEffect(() => {
@@ -271,38 +276,39 @@ export function Editor({ page, onMetaChange }: EditorProps) {
     );
   }, [slash]);
 
-  // Aplica el tipo elegido al bloque que abrió el menú.
+  // Convierte un bloque a otro tipo. Reutilizado por el menú "/" y por los
+  // atajos Markdown. Las claves se generan fuera del updater (puro y seguro).
+  const convertBlock = useCallback((key: string, type: BlockType) => {
+    const nk = newKey();
+    const content: BlockContent =
+      type === "to_do"
+        ? { text: "", checked: false }
+        : type === "table"
+          ? { rows: [["", ""], ["", ""]] }
+          : { text: "" };
+    // Divisor y tabla no son editables como texto: se añade un párrafo después
+    // para que el usuario pueda seguir escribiendo debajo.
+    const trailingKey = type === "divider" || type === "table" ? newKey() : null;
+
+    setBlocks((prev) => {
+      const next = prev.map((b) => (b.key === key ? { key: nk, type, content } : b));
+      if (trailingKey) {
+        const idx = next.findIndex((b) => b.key === nk);
+        next.splice(idx + 1, 0, { key: trailingKey, type: "paragraph", content: { text: "" } });
+      }
+      return next;
+    });
+    setFocusKey(trailingKey ?? nk);
+  }, []);
+
+  // Aplica el tipo elegido en el menú "/" al bloque que lo abrió.
   const applySlash = useCallback(
     (type: BlockType) => {
-      setSlash((cur) => {
-        if (!cur) return null;
-        const key = cur.key;
-        const nk = newKey();
-        const content: BlockContent =
-          type === "to_do"
-            ? { text: "", checked: false }
-            : type === "table"
-              ? { rows: [["", ""], ["", ""]] }
-              : { text: "" };
-
-        setBlocks((prev) => {
-          const next = prev.map((b) => (b.key === key ? { key: nk, type, content } : b));
-          // Divisor y tabla no son editables como texto: añade un párrafo
-          // después para que el usuario pueda seguir escribiendo debajo.
-          if (type === "divider" || type === "table") {
-            const pk = newKey();
-            const idx = next.findIndex((b) => b.key === nk);
-            next.splice(idx + 1, 0, { key: pk, type: "paragraph", content: { text: "" } });
-            setFocusKey(pk);
-          } else {
-            setFocusKey(nk);
-          }
-          return next;
-        });
-        return null;
-      });
+      const cur = slashRef.current;
+      if (cur) convertBlock(cur.key, type);
+      setSlash(null);
     },
-    [],
+    [convertBlock],
   );
 
   // Navegación con teclado del menú "/" (listener global en fase de captura).
@@ -399,6 +405,7 @@ export function Editor({ page, onMetaChange }: EditorProps) {
                   onEnter={insertAfter}
                   onDeleteEmpty={deleteEmpty}
                   onSlash={handleSlash}
+                  onConvert={convertBlock}
                 />
               </div>
             </div>

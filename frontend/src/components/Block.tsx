@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { BlockContent, EditorBlock } from "../types";
-import { placeholderFor, CODE_LANGUAGES } from "../blockTypes";
+import type { BlockContent, BlockType, EditorBlock } from "../types";
+import { placeholderFor, CODE_LANGUAGES, matchMarkdownShortcut } from "../blockTypes";
 import { sanitizeInlineHtml } from "../sanitize";
 import { TableBlock } from "./TableBlock";
 
@@ -13,6 +13,7 @@ interface BlockProps {
   onEnter: (key: string) => void;
   onDeleteEmpty: (key: string) => void;
   onSlash: (key: string, query: string | null, rect: DOMRect | null) => void;
+  onConvert: (key: string, type: BlockType) => void;
 }
 
 // Coloca el cursor al final del contenido de un elemento editable.
@@ -121,8 +122,14 @@ export function Block(props: BlockProps) {
     }
   };
 
-  // Detecta "/" (sobre texto plano) para abrir el menú de comandos.
+  // Procesa la entrada: atajos Markdown, comando "/" y guardado del texto.
   const handleInput = (html: string, plain: string, rect: DOMRect) => {
+    // Atajo Markdown: si el texto es exactamente un disparador, convierte el bloque.
+    const mdType = matchMarkdownShortcut(plain);
+    if (mdType) {
+      props.onConvert(block.key, mdType);
+      return; // no guardamos el texto del disparador
+    }
     props.onChange(block.key, { text: html });
     if (plain.startsWith("/")) props.onSlash(block.key, plain.slice(1), rect);
     else props.onSlash(block.key, null, null);

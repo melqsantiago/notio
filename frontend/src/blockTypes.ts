@@ -59,6 +59,27 @@ export const BLOCK_TYPE_MAP: Record<BlockType, BlockTypeDef> = BLOCK_TYPES.reduc
   {} as Record<BlockType, BlockTypeDef>,
 );
 
+// Atajos Markdown: si el texto del bloque es EXACTAMENTE una de estas claves
+// (prefijo + espacio, o el símbolo completo), se convierte al tipo indicado.
+const MARKDOWN_SHORTCUTS: Record<string, BlockType> = {
+  "# ": "heading_1",
+  "## ": "heading_2",
+  "### ": "heading_3",
+  "- ": "bulleted_list",
+  "* ": "bulleted_list",
+  "1. ": "numbered_list",
+  "[] ": "to_do",
+  "[ ] ": "to_do",
+  "> ": "quote",
+  "```": "code",
+  "---": "divider",
+};
+
+// Devuelve el tipo de bloque al que convertir según el atajo Markdown, o null.
+export function matchMarkdownShortcut(text: string): BlockType | null {
+  return MARKDOWN_SHORTCUTS[text] ?? null;
+}
+
 // Texto de ayuda (placeholder) por tipo de bloque.
 export function placeholderFor(type: BlockType): string {
   switch (type) {
