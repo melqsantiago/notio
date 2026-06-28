@@ -49,6 +49,9 @@ func NewRouter(h *Handler, corsOrigins []string) http.Handler {
 				// Reparentado (mover la página dentro del árbol).
 				r.Put("/move", h.MovePage)
 
+				// Páginas que enlazan a esta (backlinks).
+				r.Get("/backlinks", h.Backlinks)
+
 				// Bloques anidados bajo su página.
 				r.Get("/blocks", h.ListBlocks)
 				r.Put("/blocks", h.ReplaceBlocks)

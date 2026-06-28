@@ -9,6 +9,9 @@ const ALLOWED_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "COD
 // Esquemas de URL seguros para enlaces.
 const SAFE_HREF = /^(https?:|mailto:|\/|#)/i;
 
+// Formato de UUID (para validar el id de los wiki-links internos).
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 // Limpia recursivamente los nodos hijos de un contenedor.
 function cleanNode(node: Node): void {
   // Copia la lista: la vamos a mutar mientras iteramos.
@@ -35,11 +38,17 @@ function cleanNode(node: Node): void {
       continue;
     }
 
-    // Enlaces: conserva solo un href con esquema seguro y fuerza rel/target.
+    // Enlaces: dos tipos.
+    //  - Internos (wiki-link): atributo data-page con un UUID -> navegan dentro de la app.
+    //  - Externos: href con esquema seguro -> abren en pestaña nueva.
     if (el.tagName === "A") {
+      const pageRef = el.getAttribute("data-page") ?? "";
       const href = el.getAttribute("href") ?? "";
       for (const attr of Array.from(el.attributes)) el.removeAttribute(attr.name);
-      if (SAFE_HREF.test(href)) {
+      if (UUID_RE.test(pageRef)) {
+        el.setAttribute("data-page", pageRef);
+        el.setAttribute("class", "wikilink");
+      } else if (SAFE_HREF.test(href)) {
         el.setAttribute("href", href);
         el.setAttribute("target", "_blank");
         el.setAttribute("rel", "noopener noreferrer");

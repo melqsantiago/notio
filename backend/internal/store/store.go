@@ -291,6 +291,43 @@ func (s *Store) Search(ctx context.Context, query string) ([]models.SearchResult
 	return results, rows.Err()
 }
 
+// Backlinks devuelve las páginas que enlazan a la página dada (es decir, que
+// tienen algún bloque con un wiki-link <a data-page="<id>">). Para cada una
+// incluye un fragmento del primer bloque coincidente como vista previa.
+func (s *Store) Backlinks(ctx context.Context, pageID uuid.UUID) ([]models.SearchResult, error) {
+	// Patrón literal: el marcador del enlace interno contiene el id de la página.
+	pattern := `%data-page="` + pageID.String() + `"%`
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.id, p.title, p.icon, COALESCE(b.snippet, '')
+		FROM pages p
+		JOIN LATERAL (
+			SELECT content->>'text' AS snippet
+			FROM blocks
+			WHERE blocks.page_id = p.id AND content->>'text' LIKE $1
+			ORDER BY position ASC
+			LIMIT 1
+		) b ON true
+		WHERE p.id <> $2
+		ORDER BY p.updated_at DESC
+		LIMIT 100`, pattern, pageID)
+	if err != nil {
+		return nil, fmt.Errorf("buscando backlinks: %w", err)
+	}
+	defer rows.Close()
+
+	results := make([]models.SearchResult, 0)
+	for rows.Next() {
+		var r models.SearchResult
+		var raw string
+		if err := rows.Scan(&r.PageID, &r.Title, &r.Icon, &raw); err != nil {
+			return nil, fmt.Errorf("escaneando backlink: %w", err)
+		}
+		r.Snippet = snippet(raw)
+		results = append(results, r)
+	}
+	return results, rows.Err()
+}
+
 // =========================================================================
 // Mover páginas (reparentado)
 // =========================================================================

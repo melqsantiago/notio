@@ -127,6 +127,21 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, results)
 }
 
+// Backlinks devuelve las páginas que enlazan a la página dada.
+func (h *Handler) Backlinks(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	results, err := h.store.Backlinks(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, results)
+}
+
 // MovePage cambia el padre de una página (reparentado).
 func (h *Handler) MovePage(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r, "id")

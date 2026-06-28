@@ -405,6 +405,20 @@ body {
   color: var(--code-inline-text);
 }
 
+/* Wiki-link (enlace interno a otra página). */
+.block__text a.wikilink {
+  color: var(--accent);
+  background: var(--selected);
+  border-radius: 4px;
+  padding: 0 4px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.block__text a.wikilink:hover {
+  text-decoration: underline;
+}
+
 .block__text {
   outline: none;
   line-height: 1.6;
@@ -547,6 +561,55 @@ body {
   padding: 10px;
   color: var(--text-soft);
   font-size: 14px;
+}
+
+.slash-menu__hint {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+  padding: 4px 10px 6px;
+}
+
+/* ---- Backlinks ---- */
+.backlinks {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.backlinks__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+  margin-bottom: 8px;
+}
+
+.backlinks__item {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.backlinks__item:hover {
+  background: var(--hover);
+}
+
+.backlinks__page {
+  font-size: 14px;
+  display: block;
+}
+
+.backlinks__snippet {
+  font-size: 12px;
+  color: var(--text-soft);
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .slash-menu__item {

@@ -48,6 +48,9 @@ export const api = {
   movePage: (id: string, parentId: string | null) =>
     request<Page>(`/pages/${id}/move`, { method: "PUT", body: JSON.stringify({ parentId }) }),
 
+  // Páginas que enlazan a la página dada (backlinks).
+  getBacklinks: (pageId: string) => request<SearchResult[]>(`/pages/${pageId}/backlinks`),
+
   // ---- Búsqueda ----
 
   search: (query: string) => request<SearchResult[]>(`/search?q=${encodeURIComponent(query)}`),

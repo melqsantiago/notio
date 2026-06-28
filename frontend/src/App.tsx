@@ -151,7 +151,9 @@ export function App() {
           <Editor
             key={selectedPage.id}
             page={selectedPage}
+            pages={pages}
             onMetaChange={handlePageMetaChange}
+            onNavigate={setSelectedId}
           />
         ) : (
           <div className="empty">

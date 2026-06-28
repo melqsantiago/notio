@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { BlockContent, BlockType, EditorBlock, Page } from "../types";
+import type { BlockContent, BlockType, EditorBlock, Page, SearchResult } from "../types";
 import { BLOCK_TYPES } from "../blockTypes";
 import { sanitizeInlineHtml } from "../sanitize";
 import { Block } from "./Block";
 import { SlashMenu } from "./SlashMenu";
 import { InlineToolbar } from "./InlineToolbar";
+import { WikiMenu } from "./WikiMenu";
 
 interface EditorProps {
   page: Page;
+  pages: Page[]; // todas las páginas (para autocompletar wiki-links)
   onMetaChange: (id: string, patch: { title?: string; icon?: string }) => void;
+  onNavigate: (id: string) => void; // navegar al hacer clic en un wiki-link/backlink
 }
 
 // Genera una clave local única para un bloque (independiente del id del servidor).
@@ -23,9 +26,17 @@ interface SlashState {
   left: number;
 }
 
+// Estado del menú de wiki-links: bloque, query tras "[[" y posición.
+interface WikiState {
+  key: string;
+  query: string;
+  top: number;
+  left: number;
+}
+
 type SaveStatus = "idle" | "saving" | "saved";
 
-export function Editor({ page, onMetaChange }: EditorProps) {
+export function Editor({ page, pages, onMetaChange, onNavigate }: EditorProps) {
   const [blocks, setBlocks] = useState<EditorBlock[]>([]);
   const [title, setTitle] = useState(page.title);
   const [loading, setLoading] = useState(true);
@@ -33,6 +44,11 @@ export function Editor({ page, onMetaChange }: EditorProps) {
   const [highlight, setHighlight] = useState(0);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  // Menú de wiki-links ("[[") y su elemento resaltado.
+  const [wiki, setWiki] = useState<WikiState | null>(null);
+  const [wikiHighlight, setWikiHighlight] = useState(0);
+  // Páginas que enlazan a la actual (backlinks).
+  const [backlinks, setBacklinks] = useState<SearchResult[]>([]);
   // Drag & drop: índice del bloque que se arrastra y sobre el que se suelta.
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -45,8 +61,10 @@ export function Editor({ page, onMetaChange }: EditorProps) {
   const skipSave = useRef(false);
   // Espejo del estado `slash` para leerlo sin recrear callbacks (evita closures obsoletos).
   const slashRef = useRef<SlashState | null>(null);
+  const wikiRef = useRef<WikiState | null>(null);
   useEffect(() => {
     slashRef.current = slash;
+    wikiRef.current = wiki;
   });
 
   // ---- Carga de bloques al cambiar de página ----
@@ -78,6 +96,22 @@ export function Editor({ page, onMetaChange }: EditorProps) {
       cancelled = true;
     };
   }, [page.id, page.title]);
+
+  // ---- Carga de backlinks al cambiar de página ----
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getBacklinks(page.id)
+      .then((data) => {
+        if (!cancelled) setBacklinks(data);
+      })
+      .catch(() => {
+        if (!cancelled) setBacklinks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page.id]);
 
   // ---- Autoguardado (debounce) de los bloques ----
   useEffect(() => {
@@ -334,6 +368,96 @@ export function Editor({ page, onMetaChange }: EditorProps) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [slash, slashItems, highlight, applySlash]);
 
+  // ---- Wiki-links ("[[") ----
+  const handleWikiLink = useCallback(
+    (key: string, query: string | null, rect: DOMRect | null) => {
+      if (query === null || rect === null) {
+        setWiki((cur) => (cur && cur.key === key ? null : cur));
+        return;
+      }
+      setWiki({ key, query, top: rect.bottom + 6, left: rect.left });
+      setWikiHighlight(0);
+    },
+    [],
+  );
+
+  // Páginas que coinciden con la query escrita tras "[[" (excluye la actual).
+  const wikiItems = useMemo(() => {
+    if (!wiki) return [];
+    const q = wiki.query.trim().toLowerCase();
+    return pages
+      .filter((p) => p.id !== page.id && (q === "" || p.title.toLowerCase().includes(q)))
+      .slice(0, 8);
+  }, [wiki, pages, page.id]);
+
+  // Inserta el enlace interno en lugar del texto "[[query" y guarda el bloque.
+  const insertWikiLink = useCallback(
+    (target: Page) => {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) {
+        setWiki(null);
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const node = range.startContainer;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent ?? "";
+        const idx = text.slice(0, range.startOffset).lastIndexOf("[[");
+        if (idx !== -1) {
+          // Borra "[[query" desde "[[" hasta el cursor.
+          const del = document.createRange();
+          del.setStart(node, idx);
+          del.setEnd(node, range.startOffset);
+          del.deleteContents();
+          // Inserta el enlace interno + un espacio para seguir escribiendo.
+          const a = document.createElement("a");
+          a.setAttribute("data-page", target.id);
+          a.className = "wikilink";
+          a.textContent = target.title || "Sin título";
+          del.insertNode(a);
+          const space = document.createTextNode(" ");
+          a.after(space);
+          const caret = document.createRange();
+          caret.setStartAfter(space);
+          caret.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(caret);
+        }
+      }
+      // Persiste el HTML resultante del bloque activo.
+      const host = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null);
+      const editable = host?.closest<HTMLElement>(".block__text");
+      if (editable?.dataset.key) {
+        updateBlock(editable.dataset.key, { text: sanitizeInlineHtml(editable.innerHTML) });
+      }
+      setWiki(null);
+    },
+    [updateBlock],
+  );
+
+  // Navegación con teclado del menú de wiki-links (listener global en captura).
+  useEffect(() => {
+    if (!wiki) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setWikiHighlight((h) => Math.min(h + 1, Math.max(0, wikiItems.length - 1)));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setWikiHighlight((h) => Math.max(h - 1, 0));
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const item = wikiItems[wikiHighlight];
+        if (item) insertWikiLink(item);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setWiki(null);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [wiki, wikiItems, wikiHighlight, insertWikiLink]);
+
   // Numeración de listas: cuenta corridas consecutivas de bloques numerados.
   const numbering = useMemo(() => {
     const map: Record<string, number> = {};
@@ -373,7 +497,20 @@ export function Editor({ page, onMetaChange }: EditorProps) {
         </span>
       </header>
 
-      <div className="editor__body" onMouseUp={refreshToolbar} onKeyUp={refreshToolbar}>
+      <div
+        className="editor__body"
+        onMouseUp={refreshToolbar}
+        onKeyUp={refreshToolbar}
+        onClick={(e) => {
+          // Clic en un wiki-link: navega a la página enlazada.
+          const a = (e.target as HTMLElement).closest?.("a[data-page]");
+          if (a) {
+            e.preventDefault();
+            const id = a.getAttribute("data-page");
+            if (id) onNavigate(id);
+          }
+        }}
+      >
         {loading ? (
           <p className="editor__loading">Cargando contenido…</p>
         ) : (
@@ -406,10 +543,27 @@ export function Editor({ page, onMetaChange }: EditorProps) {
                   onDeleteEmpty={deleteEmpty}
                   onSlash={handleSlash}
                   onConvert={convertBlock}
+                  onWikiLink={handleWikiLink}
+                  wikiActive={wiki?.key === b.key}
                 />
               </div>
             </div>
           ))
+        )}
+
+        {/* Backlinks: páginas que enlazan a la actual. */}
+        {!loading && backlinks.length > 0 && (
+          <div className="backlinks">
+            <div className="backlinks__title">🔗 Enlaces a esta página</div>
+            {backlinks.map((bl) => (
+              <div key={bl.pageId} className="backlinks__item" onClick={() => onNavigate(bl.pageId)}>
+                <span className="backlinks__page">
+                  {bl.icon} {bl.title || "Sin título"}
+                </span>
+                {bl.snippet && <span className="backlinks__snippet">{bl.snippet}</span>}
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
@@ -430,6 +584,16 @@ export function Editor({ page, onMetaChange }: EditorProps) {
           onCommand={execFormat}
           onCode={execCode}
           onLink={execLink}
+        />
+      )}
+
+      {wiki && (
+        <WikiMenu
+          items={wikiItems}
+          highlight={wikiHighlight}
+          top={wiki.top}
+          left={wiki.left}
+          onSelect={insertWikiLink}
         />
       )}
     </div>

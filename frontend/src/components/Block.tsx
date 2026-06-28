@@ -14,6 +14,24 @@ interface BlockProps {
   onDeleteEmpty: (key: string) => void;
   onSlash: (key: string, query: string | null, rect: DOMRect | null) => void;
   onConvert: (key: string, type: BlockType) => void;
+  onWikiLink: (key: string, query: string | null, rect: DOMRect | null) => void;
+  wikiActive: boolean; // si el menú de wiki-links está abierto sobre este bloque
+}
+
+// Detecta si el cursor está dentro de un "[[query" sin cerrar (para wiki-links).
+// Devuelve la query escrita tras "[[", o null.
+function detectWikiQuery(): string | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null;
+  const node = sel.getRangeAt(0).startContainer;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+  const before = (node.textContent ?? "").slice(0, sel.getRangeAt(0).startOffset);
+  const idx = before.lastIndexOf("[[");
+  if (idx === -1) return null;
+  const after = before.slice(idx + 2);
+  // Query inválida si contiene corchetes o salto de línea (ya cerrada o ambigua).
+  if (/[[\]\n]/.test(after)) return null;
+  return after;
 }
 
 // Coloca el cursor al final del contenido de un elemento editable.
@@ -99,7 +117,8 @@ export function Block(props: BlockProps) {
 
   // Manejo común de teclas para bloques de texto.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (props.slashActive) return; // el menú "/" captura las teclas de navegación
+    // Los menús flotantes ("/" y wiki-links) capturan las teclas de navegación.
+    if (props.slashActive || props.wikiActive) return;
 
     // Atajos de formato inline (Ctrl/Cmd + B/I/U).
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
@@ -131,6 +150,16 @@ export function Block(props: BlockProps) {
       return; // no guardamos el texto del disparador
     }
     props.onChange(block.key, { text: html });
+
+    // Wiki-link: si el cursor está dentro de un "[[query", abre su menú.
+    const wikiQuery = detectWikiQuery();
+    if (wikiQuery !== null) {
+      props.onWikiLink(block.key, wikiQuery, rect);
+      props.onSlash(block.key, null, null);
+      return;
+    }
+    props.onWikiLink(block.key, null, null);
+
     if (plain.startsWith("/")) props.onSlash(block.key, plain.slice(1), rect);
     else props.onSlash(block.key, null, null);
   };
