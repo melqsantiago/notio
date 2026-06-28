@@ -7,6 +7,8 @@ interface SidebarProps {
   onSelect: (id: string) => void;
   onCreate: (parentId: string | null) => void;
   onDelete: (id: string) => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
 }
 
 // Nodo del árbol: una página con sus hijas ya anidadas.
@@ -30,13 +32,28 @@ function buildTree(pages: Page[]): TreeNode[] {
   return roots;
 }
 
-export function Sidebar({ pages, selectedId, onSelect, onCreate, onDelete }: SidebarProps) {
+export function Sidebar({
+  pages,
+  selectedId,
+  onSelect,
+  onCreate,
+  onDelete,
+  theme,
+  onToggleTheme,
+}: SidebarProps) {
   const tree = useMemo(() => buildTree(pages), [pages]);
 
   return (
     <aside className="sidebar">
       <div className="sidebar__header">
         <span className="sidebar__brand">⬛ Notio</span>
+        <button
+          className="sidebar__theme"
+          onClick={onToggleTheme}
+          title={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+        >
+          {theme === "dark" ? "☀️" : "🌙"}
+        </button>
       </div>
 
       <nav className="sidebar__tree">

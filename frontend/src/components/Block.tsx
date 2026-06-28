@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { BlockContent, EditorBlock } from "../types";
 import { placeholderFor } from "../blockTypes";
 import { sanitizeInlineHtml } from "../sanitize";
+import { TableBlock } from "./TableBlock";
 
 interface BlockProps {
   block: EditorBlock;
@@ -132,6 +133,18 @@ export function Block(props: BlockProps) {
     return (
       <div className="block block--divider">
         <hr />
+      </div>
+    );
+  }
+
+  // --- Tabla ---
+  if (block.type === "table") {
+    return (
+      <div className="block block--table">
+        <TableBlock
+          rows={block.content.rows ?? [["", ""], ["", ""]]}
+          onChange={(rows) => props.onChange(block.key, { rows })}
+        />
       </div>
     );
   }

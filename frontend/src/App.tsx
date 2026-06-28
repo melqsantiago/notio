@@ -4,12 +4,32 @@ import type { Page } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { Editor } from "./components/Editor";
 
+type Theme = "light" | "dark";
+
+// Tema inicial: preferencia guardada o, en su defecto, la del sistema operativo.
+function initialTheme(): Theme {
+  const saved = localStorage.getItem("notio-theme");
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 // Componente raíz: gestiona la lista de páginas y cuál está seleccionada.
 export function App() {
   const [pages, setPages] = useState<Page[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+
+  // Aplica el tema al <html> y lo persiste.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("notio-theme", theme);
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((t) => (t === "dark" ? "light" : "dark"));
+  }, []);
 
   // Carga inicial de páginas.
   const refreshPages = useCallback(async () => {
@@ -86,6 +106,8 @@ export function App() {
         onSelect={setSelectedId}
         onCreate={handleCreatePage}
         onDelete={handleDeletePage}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       <main className="main">

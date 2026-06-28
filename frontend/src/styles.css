@@ -11,9 +11,33 @@
   --accent: #2383e2;
   --hover: #efefef;
   --selected: #e8f0fe;
+  --placeholder: #c4c4c2;
+  --code-bg: #f7f6f3;
+  --code-inline-bg: #f1f0ee;
+  --code-inline-text: #c7254e;
+  --table-head-bg: #f7f6f3;
+  --shadow: rgba(15, 15, 15, 0.18);
   --radius: 6px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
     sans-serif;
+}
+
+/* ---- Tema oscuro ---- */
+:root[data-theme="dark"] {
+  --bg: #191919;
+  --bg-sidebar: #202020;
+  --text: #e9e9e7;
+  --text-soft: #9b9b99;
+  --border: #2f2f2f;
+  --accent: #4a9eff;
+  --hover: #2c2c2c;
+  --selected: #2b3a55;
+  --placeholder: #5a5a58;
+  --code-bg: #2b2b2b;
+  --code-inline-bg: #353535;
+  --code-inline-text: #ff7b9c;
+  --table-head-bg: #252525;
+  --shadow: rgba(0, 0, 0, 0.5);
 }
 
 * {
@@ -50,12 +74,29 @@ body {
 }
 
 .sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 8px 6px 12px;
 }
 
 .sidebar__brand {
   font-weight: 700;
   font-size: 15px;
+}
+
+.sidebar__theme {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 15px;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+  line-height: 1;
+}
+
+.sidebar__theme:hover {
+  background: var(--hover);
 }
 
 .sidebar__tree {
@@ -120,7 +161,7 @@ body {
 }
 
 .tree-item__actions button:hover {
-  background: #e0e0e0;
+  background: var(--border);
 }
 
 .sidebar__add {
@@ -217,7 +258,7 @@ body {
 }
 
 .editor__title::placeholder {
-  color: #d6d6d4;
+  color: var(--placeholder);
 }
 
 .editor__status {
@@ -295,12 +336,12 @@ body {
 }
 
 .block__text code {
-  background: #f1f0ee;
+  background: var(--code-inline-bg);
   border-radius: 4px;
   padding: 1px 5px;
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   font-size: 0.9em;
-  color: #c7254e;
+  color: var(--code-inline-text);
 }
 
 .block__text {
@@ -314,7 +355,7 @@ body {
 /* Placeholder para bloques de texto vacíos. */
 .block__text:empty::before {
   content: attr(data-placeholder);
-  color: #c4c4c2;
+  color: var(--placeholder);
   pointer-events: none;
 }
 
@@ -380,7 +421,7 @@ body {
   border-left: 3px solid var(--text);
   padding-left: 14px;
   font-style: italic;
-  color: #4a4a47;
+  color: var(--text-soft);
 }
 
 /* Código */
@@ -395,11 +436,11 @@ body {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   font-size: 13.5px;
   line-height: 1.5;
-  background: #f7f6f3;
+  background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px;
-  color: #37352f;
+  color: var(--text);
   outline: none;
 }
 
@@ -420,7 +461,7 @@ body {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(15, 15, 15, 0.18);
+  box-shadow: 0 8px 24px var(--shadow);
   padding: 6px;
 }
 
@@ -500,4 +541,103 @@ body {
 
 .inline-toolbar__btn:hover {
   background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---- Tabla ---- */
+.block--table {
+  margin: 6px 0;
+}
+
+/* Permite desplazamiento horizontal en tablas anchas sin romper el layout. */
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.ntable {
+  border-collapse: collapse;
+}
+
+.ntable th,
+.ntable td {
+  border: 1px solid var(--border);
+  padding: 0;
+  vertical-align: top;
+}
+
+.ntable thead th {
+  background: var(--table-head-bg);
+}
+
+.ntable__cell {
+  min-width: 130px;
+  padding: 7px 10px;
+  outline: none;
+  min-height: 1.5em;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.ntable__cell--head {
+  font-weight: 600;
+}
+
+.ntable__th {
+  display: flex;
+  align-items: stretch;
+}
+
+.ntable__th .ntable__cell {
+  flex: 1;
+}
+
+/* Columna/fila de control (botones para eliminar). Sin borde visible. */
+.ntable__ctl {
+  border: none !important;
+  width: 26px;
+  text-align: center;
+  background: transparent;
+}
+
+.ntable__del {
+  border: none;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  opacity: 0; /* visible al pasar el ratón por la celda/fila */
+  transition: opacity 0.12s ease;
+}
+
+.ntable th:hover .ntable__del,
+.ntable tr:hover .ntable__del {
+  opacity: 1;
+}
+
+.ntable__del:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.table-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.table-actions button {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-soft);
+  padding: 4px 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.table-actions button:hover {
+  background: var(--hover);
+  color: var(--text);
 }

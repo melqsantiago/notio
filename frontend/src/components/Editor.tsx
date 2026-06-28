@@ -278,12 +278,18 @@ export function Editor({ page, onMetaChange }: EditorProps) {
         if (!cur) return null;
         const key = cur.key;
         const nk = newKey();
-        const content: BlockContent = type === "to_do" ? { text: "", checked: false } : { text: "" };
+        const content: BlockContent =
+          type === "to_do"
+            ? { text: "", checked: false }
+            : type === "table"
+              ? { rows: [["", ""], ["", ""]] }
+              : { text: "" };
 
         setBlocks((prev) => {
           const next = prev.map((b) => (b.key === key ? { key: nk, type, content } : b));
-          // Un divisor no es editable: añade un párrafo después para seguir escribiendo.
-          if (type === "divider") {
+          // Divisor y tabla no son editables como texto: añade un párrafo
+          // después para que el usuario pueda seguir escribiendo debajo.
+          if (type === "divider" || type === "table") {
             const pk = newKey();
             const idx = next.findIndex((b) => b.key === nk);
             next.splice(idx + 1, 0, { key: pk, type: "paragraph", content: { text: "" } });

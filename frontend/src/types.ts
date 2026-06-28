@@ -10,13 +10,15 @@ export type BlockType =
   | "to_do"
   | "quote"
   | "code"
-  | "divider";
+  | "divider"
+  | "table";
 
 // Contenido flexible de un bloque. Cada tipo usa los campos que necesita.
 export interface BlockContent {
   text?: string;
   checked?: boolean; // solo to_do
   language?: string; // solo code
+  rows?: string[][]; // solo table: matriz de celdas (fila 0 = encabezado)
 }
 
 // Página tal cual la devuelve la API.

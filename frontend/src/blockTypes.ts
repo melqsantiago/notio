@@ -22,6 +22,7 @@ export const BLOCK_TYPES: BlockTypeDef[] = [
   { type: "quote", label: "Cita", description: "Resalta una cita.", icon: "❝", keywords: ["cita", "quote", "blockquote"] },
   { type: "code", label: "Código", description: "Bloque de código monoespaciado.", icon: "</>", keywords: ["codigo", "code", "snippet"] },
   { type: "divider", label: "Divisor", description: "Línea separadora horizontal.", icon: "—", keywords: ["divisor", "linea", "separador", "divider", "hr"] },
+  { type: "table", label: "Tabla", description: "Tabla simple con filas y columnas.", icon: "▦", keywords: ["tabla", "table", "cuadricula", "grid", "filas", "columnas"] },
 ];
 
 // Acceso rápido por tipo.
