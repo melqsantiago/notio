@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +18,30 @@ import (
 
 // ErrNotFound se devuelve cuando un recurso solicitado no existe.
 var ErrNotFound = errors.New("recurso no encontrado")
+
+// ErrInvalidMove se devuelve al intentar mover una página dentro de sí misma
+// o de una de sus descendientes (crearía un ciclo en el árbol).
+var ErrInvalidMove = errors.New("movimiento inválido: crearía un ciclo")
+
+// tagRe elimina etiquetas HTML para generar fragmentos de texto legibles.
+var tagRe = regexp.MustCompile(`<[^>]*>`)
+
+// escapeLike escapa los comodines de LIKE para tratar la entrada como literal.
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+// snippet limpia el HTML y recorta el texto para una vista previa.
+func snippet(s string) string {
+	s = tagRe.ReplaceAllString(s, "")
+	s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
+	const max = 160
+	if len(s) > max {
+		s = s[:max] + "…"
+	}
+	return s
+}
 
 // Store envuelve el pool de conexiones y expone las operaciones de datos.
 type Store struct {
@@ -221,4 +247,98 @@ func (s *Store) ReplaceBlocks(ctx context.Context, pageID uuid.UUID, blocks []mo
 		return nil, fmt.Errorf("confirmando transacción: %w", err)
 	}
 	return result, nil
+}
+
+// =========================================================================
+// Búsqueda
+// =========================================================================
+
+// Search devuelve las páginas cuyo título o el texto de alguno de sus bloques
+// contiene el término (subcadena, insensible a mayúsculas). Para cada página
+// incluye un fragmento del primer bloque coincidente como vista previa.
+func (s *Store) Search(ctx context.Context, query string) ([]models.SearchResult, error) {
+	term := escapeLike(query)
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.id, p.title, p.icon, COALESCE(b.snippet, '')
+		FROM pages p
+		LEFT JOIN LATERAL (
+			SELECT content->>'text' AS snippet
+			FROM blocks
+			WHERE blocks.page_id = p.id
+			  AND content->>'text' ILIKE '%' || $1 || '%' ESCAPE '\'
+			ORDER BY position ASC
+			LIMIT 1
+		) b ON true
+		WHERE p.title ILIKE '%' || $1 || '%' ESCAPE '\'
+		   OR b.snippet IS NOT NULL
+		ORDER BY p.updated_at DESC
+		LIMIT 50`, term)
+	if err != nil {
+		return nil, fmt.Errorf("buscando: %w", err)
+	}
+	defer rows.Close()
+
+	results := make([]models.SearchResult, 0)
+	for rows.Next() {
+		var r models.SearchResult
+		var raw string
+		if err := rows.Scan(&r.PageID, &r.Title, &r.Icon, &raw); err != nil {
+			return nil, fmt.Errorf("escaneando resultado: %w", err)
+		}
+		r.Snippet = snippet(raw)
+		results = append(results, r)
+	}
+	return results, rows.Err()
+}
+
+// =========================================================================
+// Mover páginas (reparentado)
+// =========================================================================
+
+// MovePage cambia el padre de una página (parentID nil = nivel superior).
+// Rechaza mover una página dentro de sí misma o de una descendiente para no
+// crear ciclos. La página movida se coloca al final de sus nuevos hermanos.
+func (s *Store) MovePage(ctx context.Context, id uuid.UUID, parentID *uuid.UUID) (models.Page, error) {
+	if parentID != nil {
+		if *parentID == id {
+			return models.Page{}, ErrInvalidMove
+		}
+		// ¿El nuevo padre es descendiente de la página que se mueve?
+		var cycle bool
+		err := s.pool.QueryRow(ctx, `
+			WITH RECURSIVE ancestors AS (
+				SELECT id, parent_id FROM pages WHERE id = $1
+				UNION ALL
+				SELECT p.id, p.parent_id FROM pages p
+				JOIN ancestors a ON p.id = a.parent_id
+			)
+			SELECT EXISTS(SELECT 1 FROM ancestors WHERE id = $2)`, *parentID, id).Scan(&cycle)
+		if err != nil {
+			return models.Page{}, fmt.Errorf("verificando ciclo: %w", err)
+		}
+		if cycle {
+			return models.Page{}, ErrInvalidMove
+		}
+	}
+
+	var p models.Page
+	err := s.pool.QueryRow(ctx, `
+		UPDATE pages SET
+			parent_id = $2,
+			position = COALESCE(
+				(SELECT max(position) + 1 FROM pages
+				 WHERE parent_id IS NOT DISTINCT FROM $2 AND id <> $1),
+				0),
+			updated_at = now()
+		WHERE id = $1
+		RETURNING id, parent_id, title, icon, position, created_at, updated_at`,
+		id, parentID).
+		Scan(&p.ID, &p.ParentID, &p.Title, &p.Icon, &p.Position, &p.CreatedAt, &p.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	if err != nil {
+		return p, fmt.Errorf("moviendo página: %w", err)
+	}
+	return p, nil
 }

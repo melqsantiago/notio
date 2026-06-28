@@ -4,6 +4,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -109,6 +110,49 @@ func (h *Handler) DeletePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusNoContent, nil)
+}
+
+// Search busca páginas por título o por el texto de sus bloques (?q=término).
+func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" {
+		writeJSON(w, http.StatusOK, []models.SearchResult{})
+		return
+	}
+	results, err := h.store.Search(r.Context(), query)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, results)
+}
+
+// MovePage cambia el padre de una página (reparentado).
+func (h *Handler) MovePage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	var in models.MovePageInput
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "cuerpo JSON inválido: "+err.Error())
+		return
+	}
+	page, err := h.store.MovePage(r.Context(), id, in.ParentID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "página no encontrada")
+		return
+	}
+	if errors.Is(err, store.ErrInvalidMove) {
+		writeError(w, http.StatusBadRequest, "no se puede mover una página dentro de sí misma o de una subpágina")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 // ---- Bloques ----

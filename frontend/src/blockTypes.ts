@@ -25,6 +25,31 @@ export const BLOCK_TYPES: BlockTypeDef[] = [
   { type: "table", label: "Tabla", description: "Tabla simple con filas y columnas.", icon: "▦", keywords: ["tabla", "table", "cuadricula", "grid", "filas", "columnas"] },
 ];
 
+// Lenguajes disponibles para los bloques de código.
+export interface CodeLanguage {
+  value: string;
+  label: string;
+}
+
+export const CODE_LANGUAGES: CodeLanguage[] = [
+  { value: "plain", label: "Texto plano" },
+  { value: "bash", label: "Bash / Shell" },
+  { value: "html", label: "HTML" },
+  { value: "css", label: "CSS" },
+  { value: "javascript", label: "JavaScript" },
+  { value: "typescript", label: "TypeScript" },
+  { value: "json", label: "JSON" },
+  { value: "yaml", label: "YAML" },
+  { value: "sql", label: "SQL" },
+  { value: "go", label: "Go" },
+  { value: "python", label: "Python" },
+  { value: "php", label: "PHP" },
+  { value: "dockerfile", label: "Dockerfile" },
+  { value: "nginx", label: "Nginx" },
+  { value: "markdown", label: "Markdown" },
+  { value: "xml", label: "XML" },
+];
+
 // Acceso rápido por tipo.
 export const BLOCK_TYPE_MAP: Record<BlockType, BlockTypeDef> = BLOCK_TYPES.reduce(
   (acc, def) => {

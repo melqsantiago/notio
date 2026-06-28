@@ -1,5 +1,6 @@
-import { useMemo } from "react";
-import type { Page } from "../types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api/client";
+import type { Page, SearchResult } from "../types";
 
 interface SidebarProps {
   pages: Page[];
@@ -7,6 +8,7 @@ interface SidebarProps {
   onSelect: (id: string) => void;
   onCreate: (parentId: string | null) => void;
   onDelete: (id: string) => void;
+  onMove: (id: string, parentId: string | null) => void;
   theme: "light" | "dark";
   onToggleTheme: () => void;
 }
@@ -32,16 +34,89 @@ function buildTree(pages: Page[]): TreeNode[] {
   return roots;
 }
 
+// Conjunto de IDs descendientes de `rootId` (para evitar mover una página
+// dentro de su propio subárbol, lo que crearía un ciclo).
+function descendantsOf(pages: Page[], rootId: string): Set<string> {
+  const childrenByParent = new Map<string, string[]>();
+  pages.forEach((p) => {
+    if (p.parentId) {
+      const arr = childrenByParent.get(p.parentId) ?? [];
+      arr.push(p.id);
+      childrenByParent.set(p.parentId, arr);
+    }
+  });
+  const result = new Set<string>();
+  const stack = [...(childrenByParent.get(rootId) ?? [])];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (result.has(id)) continue;
+    result.add(id);
+    stack.push(...(childrenByParent.get(id) ?? []));
+  }
+  return result;
+}
+
 export function Sidebar({
   pages,
   selectedId,
   onSelect,
   onCreate,
   onDelete,
+  onMove,
   theme,
   onToggleTheme,
 }: SidebarProps) {
   const tree = useMemo(() => buildTree(pages), [pages]);
+
+  // ---- Búsqueda ----
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (!q) {
+      setResults([]);
+      return;
+    }
+    searchTimer.current = setTimeout(async () => {
+      try {
+        setResults(await api.search(q));
+      } catch {
+        setResults([]);
+      }
+    }, 250);
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, [query]);
+
+  // ---- Drag & drop para mover páginas ----
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null); // página resaltada como destino
+  const [rootOver, setRootOver] = useState(false);
+
+  // IDs no válidos como destino del arrastre actual (la propia página y su subárbol).
+  const invalidTargets = useMemo(
+    () => (dragId ? new Set([dragId, ...descendantsOf(pages, dragId)]) : new Set<string>()),
+    [dragId, pages],
+  );
+
+  const handleRowDrop = (targetId: string) => {
+    if (dragId && !invalidTargets.has(targetId)) onMove(dragId, targetId);
+    setDragId(null);
+    setDropId(null);
+  };
+
+  const handleRootDrop = () => {
+    if (dragId) onMove(dragId, null);
+    setDragId(null);
+    setDropId(null);
+    setRootOver(false);
+  };
+
+  const searching = query.trim().length > 0;
 
   return (
     <aside className="sidebar">
@@ -56,23 +131,77 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav className="sidebar__tree">
-        {tree.length === 0 ? (
-          <p className="sidebar__empty">Sin páginas aún</p>
-        ) : (
-          tree.map((node) => (
-            <TreeItem
-              key={node.id}
-              node={node}
-              depth={0}
-              selectedId={selectedId}
-              onSelect={onSelect}
-              onCreate={onCreate}
-              onDelete={onDelete}
-            />
-          ))
-        )}
-      </nav>
+      <div className="sidebar__search">
+        <input
+          type="search"
+          placeholder="🔍 Buscar…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      {searching ? (
+        // ---- Resultados de búsqueda ----
+        <div className="sidebar__results">
+          {results.length === 0 ? (
+            <p className="sidebar__empty">Sin resultados</p>
+          ) : (
+            results.map((res) => (
+              <div
+                key={res.pageId}
+                className="search-result"
+                onClick={() => {
+                  onSelect(res.pageId);
+                  setQuery("");
+                }}
+              >
+                <div className="search-result__title">
+                  <span>{res.icon}</span> {res.title || "Sin título"}
+                </div>
+                {res.snippet && <div className="search-result__snippet">{res.snippet}</div>}
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        // ---- Árbol de páginas (con drag & drop) ----
+        <nav
+          className={`sidebar__tree ${rootOver ? "sidebar__tree--rootover" : ""}`}
+          onDragOver={(e) => {
+            if (dragId) {
+              e.preventDefault();
+              setRootOver(true);
+            }
+          }}
+          onDragLeave={() => setRootOver(false)}
+          onDrop={handleRootDrop}
+        >
+          {tree.length === 0 ? (
+            <p className="sidebar__empty">Sin páginas aún</p>
+          ) : (
+            tree.map((node) => (
+              <TreeItem
+                key={node.id}
+                node={node}
+                depth={0}
+                selectedId={selectedId}
+                dropId={dropId}
+                invalidTargets={invalidTargets}
+                onSelect={onSelect}
+                onCreate={onCreate}
+                onDelete={onDelete}
+                onDragStartItem={(id) => setDragId(id)}
+                onDragOverItem={(id) => setDropId(id)}
+                onDropItem={handleRowDrop}
+                onDragEndItem={() => {
+                  setDragId(null);
+                  setDropId(null);
+                }}
+              />
+            ))
+          )}
+        </nav>
+      )}
 
       <button className="sidebar__add" onClick={() => onCreate(null)}>
         + Nueva página
@@ -85,21 +214,61 @@ interface TreeItemProps {
   node: TreeNode;
   depth: number;
   selectedId: string | null;
+  dropId: string | null;
+  invalidTargets: Set<string>;
   onSelect: (id: string) => void;
   onCreate: (parentId: string | null) => void;
   onDelete: (id: string) => void;
+  onDragStartItem: (id: string) => void;
+  onDragOverItem: (id: string) => void;
+  onDropItem: (id: string) => void;
+  onDragEndItem: () => void;
 }
 
 // Elemento recursivo del árbol de páginas.
-function TreeItem({ node, depth, selectedId, onSelect, onCreate, onDelete }: TreeItemProps) {
+function TreeItem({
+  node,
+  depth,
+  selectedId,
+  dropId,
+  invalidTargets,
+  onSelect,
+  onCreate,
+  onDelete,
+  onDragStartItem,
+  onDragOverItem,
+  onDropItem,
+  onDragEndItem,
+}: TreeItemProps) {
   const isSelected = node.id === selectedId;
+  const isDropTarget = dropId === node.id && !invalidTargets.has(node.id);
 
   return (
     <div className="tree-item">
       <div
-        className={`tree-item__row ${isSelected ? "tree-item__row--active" : ""}`}
+        className={`tree-item__row ${isSelected ? "tree-item__row--active" : ""} ${
+          isDropTarget ? "tree-item__row--drop" : ""
+        }`}
         style={{ paddingLeft: `${8 + depth * 16}px` }}
+        draggable
         onClick={() => onSelect(node.id)}
+        onDragStart={(e) => {
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", node.id);
+          onDragStartItem(node.id);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDragOverItem(node.id);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDropItem(node.id);
+        }}
+        onDragEnd={onDragEndItem}
       >
         <span className="tree-item__icon">{node.icon}</span>
         <span className="tree-item__title">{node.title || "Sin título"}</span>
@@ -134,9 +303,15 @@ function TreeItem({ node, depth, selectedId, onSelect, onCreate, onDelete }: Tre
           node={child}
           depth={depth + 1}
           selectedId={selectedId}
+          dropId={dropId}
+          invalidTargets={invalidTargets}
           onSelect={onSelect}
           onCreate={onCreate}
           onDelete={onDelete}
+          onDragStartItem={onDragStartItem}
+          onDragOverItem={onDragOverItem}
+          onDropItem={onDropItem}
+          onDragEndItem={onDragEndItem}
         />
       ))}
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { BlockContent, EditorBlock } from "../types";
-import { placeholderFor } from "../blockTypes";
+import { placeholderFor, CODE_LANGUAGES } from "../blockTypes";
 import { sanitizeInlineHtml } from "../sanitize";
 import { TableBlock } from "./TableBlock";
 
@@ -149,15 +149,30 @@ export function Block(props: BlockProps) {
     );
   }
 
-  // --- Código: textarea de texto plano (sin formato inline) ---
+  // --- Código: textarea de texto plano con selector de lenguaje ---
   if (block.type === "code") {
+    const language = block.content.language ?? "plain";
     return (
       <div className="block block--code">
+        <div className="block__code-header">
+          <select
+            className="block__code-lang"
+            value={language}
+            onChange={(e) => props.onChange(block.key, { language: e.target.value })}
+          >
+            {CODE_LANGUAGES.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <textarea
           className="block__code"
           defaultValue={text}
           placeholder={placeholderFor("code")}
           autoFocus={props.autoFocus}
+          spellCheck={false}
           onChange={(e) => props.onChange(block.key, { text: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && e.currentTarget.value === "") {

@@ -51,6 +51,20 @@ type UpdatePageInput struct {
 	Position *float64   `json:"position"`
 }
 
+// SearchResult es una página que coincide con una búsqueda, con un fragmento
+// de texto del bloque coincidente (si lo hay) como vista previa.
+type SearchResult struct {
+	PageID  uuid.UUID `json:"pageId"`
+	Title   string    `json:"title"`
+	Icon    string    `json:"icon"`
+	Snippet string    `json:"snippet"`
+}
+
+// MovePageInput indica el nuevo padre de una página (nil = nivel superior/raíz).
+type MovePageInput struct {
+	ParentID *uuid.UUID `json:"parentId"`
+}
+
 // CreateBlockInput son los datos para crear un bloque dentro de una página.
 type CreateBlockInput struct {
 	Type     string          `json:"type"`

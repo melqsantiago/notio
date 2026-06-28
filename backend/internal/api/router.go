@@ -34,6 +34,9 @@ func NewRouter(h *Handler, corsOrigins []string) http.Handler {
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 		})
 
+		// Búsqueda de texto en páginas y bloques.
+		r.Get("/search", h.Search)
+
 		r.Route("/pages", func(r chi.Router) {
 			r.Get("/", h.ListPages)
 			r.Post("/", h.CreatePage)
@@ -42,6 +45,9 @@ func NewRouter(h *Handler, corsOrigins []string) http.Handler {
 				r.Get("/", h.GetPage)
 				r.Patch("/", h.UpdatePage)
 				r.Delete("/", h.DeletePage)
+
+				// Reparentado (mover la página dentro del árbol).
+				r.Put("/move", h.MovePage)
 
 				// Bloques anidados bajo su página.
 				r.Get("/blocks", h.ListBlocks)

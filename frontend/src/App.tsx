@@ -82,6 +82,19 @@ export function App() {
     [refreshPages, selectedId],
   );
 
+  // Mueve una página bajo otro padre (o a nivel superior si parentId es null).
+  const handleMovePage = useCallback(
+    async (id: string, parentId: string | null) => {
+      try {
+        await api.movePage(id, parentId);
+        await refreshPages();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error moviendo página");
+      }
+    },
+    [refreshPages],
+  );
+
   // Actualiza título/icono de una página en memoria y persiste el cambio.
   const handlePageMetaChange = useCallback(
     async (id: string, patch: { title?: string; icon?: string }) => {
@@ -106,6 +119,7 @@ export function App() {
         onSelect={setSelectedId}
         onCreate={handleCreatePage}
         onDelete={handleDeletePage}
+        onMove={handleMovePage}
         theme={theme}
         onToggleTheme={toggleTheme}
       />

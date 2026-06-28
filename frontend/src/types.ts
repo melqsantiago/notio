@@ -43,6 +43,14 @@ export interface Block {
   updatedAt: string;
 }
 
+// Resultado de búsqueda: una página coincidente con vista previa.
+export interface SearchResult {
+  pageId: string;
+  title: string;
+  icon: string;
+  snippet: string;
+}
+
 // Representación local de un bloque dentro del editor.
 // 'key' es un identificador estable en cliente para React (independiente del
 // id del servidor, que cambia en cada guardado al reemplazar los bloques).

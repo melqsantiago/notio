@@ -1,7 +1,7 @@
 // Cliente HTTP de la API de Notio.
 // Usa rutas relativas (/api): en dev las redirige el proxy de Vite, en
 // producción las sirve Nginx hacia el backend.
-import type { Block, BlockType, Page, BlockContent } from "../types";
+import type { Block, BlockType, Page, BlockContent, SearchResult } from "../types";
 
 // Base configurable en build (Docker) vía VITE_API_BASE_URL; por defecto "/api".
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api";
@@ -43,6 +43,14 @@ export const api = {
   ) => request<Page>(`/pages/${id}/`, { method: "PATCH", body: JSON.stringify(input) }),
 
   deletePage: (id: string) => request<void>(`/pages/${id}/`, { method: "DELETE" }),
+
+  // Mueve una página bajo otro padre (parentId null = nivel superior).
+  movePage: (id: string, parentId: string | null) =>
+    request<Page>(`/pages/${id}/move`, { method: "PUT", body: JSON.stringify({ parentId }) }),
+
+  // ---- Búsqueda ----
+
+  search: (query: string) => request<SearchResult[]>(`/search?q=${encodeURIComponent(query)}`),
 
   // ---- Bloques ----
 
