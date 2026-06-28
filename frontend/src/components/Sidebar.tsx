@@ -121,7 +121,7 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar__header">
-        <span className="sidebar__brand">⬛ Notio</span>
+        <span className="sidebar__brand">⬛ Bodos</span>
         <button
           className="sidebar__theme"
           onClick={onToggleTheme}

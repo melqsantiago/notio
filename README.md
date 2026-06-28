@@ -1,4 +1,4 @@
-# Notio
+# Bodos
 
 Workspace personal estilo Notion: páginas jerárquicas, editor por bloques y
 comando `/` para insertar contenido rápidamente.
@@ -45,7 +45,7 @@ docker compose up --build
 > Por defecto: frontend **3300**, API **8380**, Postgres **5434** (elegidos para no
 > chocar con apps comunes en 3000/8080/5432).
 
-Los datos persisten en el volumen Docker `notio_pgdata`.
+Los datos persisten en el volumen Docker `bodos_pgdata`.
 
 ---
 

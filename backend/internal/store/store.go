@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"notio/internal/models"
+	"bodos/internal/models"
 )
 
 // ErrNotFound se devuelve cuando un recurso solicitado no existe.

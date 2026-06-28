@@ -1,5 +1,5 @@
 # =============================================================================
-# Frontend Notio - build multi-stage
+# Frontend Bodos - build multi-stage
 # Etapa 1: compila la SPA con Node.
 # Etapa 2: la sirve con Nginx (ligero) y hace de proxy hacia la API.
 # =============================================================================

@@ -18,7 +18,7 @@ type Config struct {
 // valores por defecto pensados para `docker compose` en local.
 func Load() Config {
 	return Config{
-		DatabaseURL: getEnv("DATABASE_URL", "postgres://notio:notio_dev_password@localhost:5432/notio?sslmode=disable"),
+		DatabaseURL: getEnv("DATABASE_URL", "postgres://bodos:bodos_dev_password@localhost:5432/bodos?sslmode=disable"),
 		HTTPAddr:    getEnv("HTTP_ADDR", ":8080"),
 		CORSOrigins: splitAndTrim(getEnv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173")),
 	}

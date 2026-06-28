@@ -1,5 +1,5 @@
 -- =============================================================================
--- Esquema inicial de Notio
+-- Esquema inicial de Bodos
 -- -----------------------------------------------------------------------------
 -- Modelo:
 --   pages  : árbol jerárquico de páginas (parent_id apunta a otra página).

@@ -1,4 +1,4 @@
-// Comando server: punto de entrada del backend de Notio.
+// Comando server: punto de entrada del backend de Bodos.
 //
 // Flujo de arranque:
 //  1. Carga la configuración desde el entorno.
@@ -18,10 +18,10 @@ import (
 	"syscall"
 	"time"
 
-	"notio/internal/api"
-	"notio/internal/config"
-	"notio/internal/db"
-	"notio/internal/store"
+	"bodos/internal/api"
+	"bodos/internal/config"
+	"bodos/internal/db"
+	"bodos/internal/store"
 )
 
 func main() {

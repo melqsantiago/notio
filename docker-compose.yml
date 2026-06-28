@@ -1,5 +1,5 @@
 # =============================================================================
-# Notio - Orquestación de servicios
+# Bodos - Orquestación de servicios
 # -----------------------------------------------------------------------------
 # Servicios:
 #   - db       : PostgreSQL 16 (persistencia de páginas y bloques)
@@ -8,27 +8,30 @@
 #
 # Uso:
 #   docker compose up --build
-#   Frontend:  http://localhost:3000
-#   API:       http://localhost:8080/api/health
+#   Frontend:  http://localhost:3300
+#   API:       http://localhost:8380/api/health
 # =============================================================================
+
+# Nombre de proyecto: prefija contenedores, red y volúmenes (bodos_*).
+name: bodos
 
 services:
   db:
     image: postgres:16-alpine
-    container_name: notio-db
+    container_name: bodos-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-notio}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-notio_dev_password}
-      POSTGRES_DB: ${POSTGRES_DB:-notio}
+      POSTGRES_USER: ${POSTGRES_USER:-bodos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bodos_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-bodos}
     ports:
       # Puerto del host 5434 por defecto (5432/5433 suelen estar ocupados por otros Postgres).
       - "${POSTGRES_PORT:-5434}:5432"
     volumes:
-      - notio_pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       # Espera a que Postgres acepte conexiones antes de marcar el servicio sano.
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-notio} -d ${POSTGRES_DB:-notio}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bodos} -d ${POSTGRES_DB:-bodos}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -37,11 +40,11 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: notio-backend
+    container_name: bodos-backend
     restart: unless-stopped
     environment:
       # DSN de PostgreSQL. El host 'db' es el nombre del servicio en esta red.
-      DATABASE_URL: postgres://${POSTGRES_USER:-notio}:${POSTGRES_PASSWORD:-notio_dev_password}@db:5432/${POSTGRES_DB:-notio}?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_USER:-bodos}:${POSTGRES_PASSWORD:-bodos_dev_password}@db:5432/${POSTGRES_DB:-bodos}?sslmode=disable
       HTTP_ADDR: ":8080"
       # Orígenes permitidos para CORS (frontend).
       CORS_ORIGINS: "http://localhost:3300,http://localhost:5173"
@@ -53,7 +56,7 @@ services:
         condition: service_healthy
     healthcheck:
       # El binario se autoconsulta (la imagen distroless no tiene shell/curl).
-      test: ["CMD", "/notio-server", "healthcheck"]
+      test: ["CMD", "/bodos-server", "healthcheck"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -66,7 +69,7 @@ services:
       args:
         # En producción el frontend llama a la API a través del proxy de Nginx (/api).
         VITE_API_BASE_URL: /api
-    container_name: notio-frontend
+    container_name: bodos-frontend
     restart: unless-stopped
     ports:
       # Puerto del host 3300 por defecto (3000 estaba ocupado por otra app).
@@ -77,5 +80,5 @@ services:
         condition: service_healthy
 
 volumes:
-  notio_pgdata:
+  pgdata:
     driver: local

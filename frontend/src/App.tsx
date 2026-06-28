@@ -9,7 +9,7 @@ type Theme = "light" | "dark";
 
 // Tema inicial: preferencia guardada o, en su defecto, la del sistema operativo.
 function initialTheme(): Theme {
-  const saved = localStorage.getItem("notio-theme");
+  const saved = localStorage.getItem("bodos-theme");
   if (saved === "light" || saved === "dark") return saved;
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
@@ -26,7 +26,7 @@ export function App() {
   // Aplica el tema al <html> y lo persiste.
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("notio-theme", theme);
+    localStorage.setItem("bodos-theme", theme);
   }, [theme]);
 
   // Atajo global Ctrl/Cmd+K para abrir/cerrar la paleta de comandos.
@@ -155,7 +155,7 @@ export function App() {
           />
         ) : (
           <div className="empty">
-            <h2>Bienvenido a Notio 👋</h2>
+            <h2>Bienvenido a Bodos 👋</h2>
             <p>Crea tu primera página desde la barra lateral.</p>
             <button className="btn" onClick={() => handleCreatePage(null)}>
               + Nueva página

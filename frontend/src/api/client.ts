@@ -1,4 +1,4 @@
-// Cliente HTTP de la API de Notio.
+// Cliente HTTP de la API de Bodos.
 // Usa rutas relativas (/api): en dev las redirige el proxy de Vite, en
 // producción las sirve Nginx hacia el backend.
 import type { Block, BlockType, Page, BlockContent, SearchResult } from "../types";

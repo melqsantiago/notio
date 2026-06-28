@@ -1,4 +1,4 @@
-module notio
+module bodos
 
 go 1.23
 

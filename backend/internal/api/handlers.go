@@ -9,8 +9,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
-	"notio/internal/models"
-	"notio/internal/store"
+	"bodos/internal/models"
+	"bodos/internal/store"
 )
 
 // Handler agrupa las dependencias de los endpoints (por ahora, el store).
