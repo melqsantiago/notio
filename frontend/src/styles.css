@@ -299,7 +299,10 @@ body {
 /* ---- Main ---- */
 .main {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  /* Solo scroll vertical: el contenido se ajusta al ancho (como Notion). */
+  overflow-x: hidden;
   position: relative;
 }
 
@@ -403,20 +406,27 @@ body {
 
 .block-row__handle {
   flex-shrink: 0;
-  width: 20px;
+  width: 22px;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding-top: 6px;
-  color: #c4c4c2;
+  padding-top: 5px;
+  font-size: 15px;
+  color: var(--placeholder);
   cursor: grab;
-  opacity: 0; /* visible solo al pasar el ratón por la fila */
+  opacity: 0.35; /* tenue siempre (descubrible), marcada al pasar el ratón */
   transition: opacity 0.12s ease;
   user-select: none;
+  border-radius: 4px;
 }
 
 .block-row:hover .block-row__handle {
   opacity: 1;
+}
+
+.block-row__handle:hover {
+  background: var(--hover);
+  color: var(--text-soft);
 }
 
 .block-row__handle:active {
@@ -478,7 +488,10 @@ body {
   outline: none;
   line-height: 1.6;
   white-space: pre-wrap;
+  /* Envuelve el texto y parte palabras/URLs largas para no desbordar a lo ancho. */
+  overflow-wrap: anywhere;
   word-break: break-word;
+  min-width: 0;
   min-height: 1.6em;
 }
 
@@ -523,6 +536,7 @@ body {
 
 .block--list .block__text {
   flex: 1;
+  min-width: 0;
 }
 
 /* To-do */
@@ -539,6 +553,7 @@ body {
 
 .block__todo-text {
   flex: 1;
+  min-width: 0;
 }
 
 .block__todo-text--done .block__text {
