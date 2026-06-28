@@ -38,8 +38,12 @@ cp .env.example .env       # PowerShell: Copy-Item .env.example .env
 docker compose up --build
 ```
 
-- Frontend: <http://localhost:3000>
-- API:      <http://localhost:8080/api/health>
+- Frontend: <http://localhost:3300>
+- API:      <http://localhost:8380/api/health>
+
+> Puertos configurables en `.env` (`FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_PORT`).
+> Por defecto: frontend **3300**, API **8380**, Postgres **5434** (elegidos para no
+> chocar con apps comunes en 3000/8080/5432).
 
 Los datos persisten en el volumen Docker `notio_pgdata`.
 
@@ -53,7 +57,7 @@ Requisitos: Node 18+.
 # Levanta solo la base de datos y el backend con Docker
 docker compose up --build db backend
 
-# En otra terminal, el frontend con Vite (proxy a :8080)
+# En otra terminal, el frontend con Vite (proxy a :8380)
 cd frontend
 npm install
 npm run dev        # http://localhost:5173

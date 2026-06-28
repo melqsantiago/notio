@@ -22,7 +22,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-notio_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-notio}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # Puerto del host 5434 por defecto (5432/5433 suelen estar ocupados por otros Postgres).
+      - "${POSTGRES_PORT:-5434}:5432"
     volumes:
       - notio_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -43,12 +44,20 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-notio}:${POSTGRES_PASSWORD:-notio_dev_password}@db:5432/${POSTGRES_DB:-notio}?sslmode=disable
       HTTP_ADDR: ":8080"
       # Orígenes permitidos para CORS (frontend).
-      CORS_ORIGINS: "http://localhost:3000,http://localhost:5173"
+      CORS_ORIGINS: "http://localhost:3300,http://localhost:5173"
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      # Puerto del host 8380 por defecto (8080 estaba ocupado por otra app).
+      - "${BACKEND_PORT:-8380}:8080"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # El binario se autoconsulta (la imagen distroless no tiene shell/curl).
+      test: ["CMD", "/notio-server", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   frontend:
     build:
@@ -60,9 +69,12 @@ services:
     container_name: notio-frontend
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      # Puerto del host 3300 por defecto (3000 estaba ocupado por otra app).
+      - "${FRONTEND_PORT:-3300}:80"
     depends_on:
-      - backend
+      # Espera a que el backend esté SANO para que Nginx pueda resolverlo al arrancar.
+      backend:
+        condition: service_healthy
 
 volumes:
   notio_pgdata:

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,6 +26,14 @@ import (
 
 func main() {
 	cfg := config.Load()
+
+	// Subcomando "healthcheck": usado por el HEALTHCHECK de Docker. La imagen
+	// distroless no tiene shell ni curl, así que el propio binario se consulta
+	// a sí mismo y devuelve código de salida 0 (sano) o 1 (no sano).
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		runHealthcheck(cfg.HTTPAddr)
+		return
+	}
 
 	// Contexto raíz para el arranque (conexión + migraciones).
 	startupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -72,4 +81,21 @@ func main() {
 		log.Printf("apagado forzado: %v", err)
 	}
 	log.Println("servidor detenido")
+}
+
+// runHealthcheck consulta el endpoint de salud local y termina el proceso con
+// código 0 si responde 200, o 1 en cualquier otro caso.
+func runHealthcheck(httpAddr string) {
+	// httpAddr suele ser ":8080"; construimos la URL hacia localhost.
+	host := strings.TrimPrefix(httpAddr, "0.0.0.0")
+	if strings.HasPrefix(host, ":") {
+		host = "127.0.0.1" + host
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + host + "/api/health")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		os.Exit(1)
+	}
+	_ = resp.Body.Close()
+	os.Exit(0)
 }
