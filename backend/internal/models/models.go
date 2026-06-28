@@ -60,6 +60,14 @@ type SearchResult struct {
 	Snippet string    `json:"snippet"`
 }
 
+// TrashItem es una página eliminada (en la papelera), raíz de su subárbol borrado.
+type TrashItem struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	Icon      string    `json:"icon"`
+	DeletedAt time.Time `json:"deletedAt"`
+}
+
 // MovePageInput indica el nuevo padre de una página (nil = nivel superior/raíz).
 type MovePageInput struct {
 	ParentID *uuid.UUID `json:"parentId"`

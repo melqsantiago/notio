@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { Page, SearchResult } from "../types";
+import type { Page, SearchResult, TrashItem } from "../types";
 
 interface SidebarProps {
   pages: Page[];
@@ -9,6 +9,8 @@ interface SidebarProps {
   onCreate: (parentId: string | null) => void;
   onDelete: (id: string) => void;
   onMove: (id: string, parentId: string | null) => void;
+  onRestore: (id: string) => Promise<void>;
+  onPurge: (id: string) => Promise<void>;
   theme: "light" | "dark";
   onToggleTheme: () => void;
 }
@@ -63,10 +65,29 @@ export function Sidebar({
   onCreate,
   onDelete,
   onMove,
+  onRestore,
+  onPurge,
   theme,
   onToggleTheme,
 }: SidebarProps) {
   const tree = useMemo(() => buildTree(pages), [pages]);
+
+  // ---- Papelera ----
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
+
+  const loadTrash = useCallback(async () => {
+    try {
+      setTrashItems(await api.getTrash());
+    } catch {
+      setTrashItems([]);
+    }
+  }, []);
+
+  // Carga la papelera al abrirla (y la recarga cuando cambian las páginas).
+  useEffect(() => {
+    if (trashOpen) loadTrash();
+  }, [trashOpen, loadTrash, pages]);
 
   // ---- Búsqueda ----
   const [query, setQuery] = useState("");
@@ -163,6 +184,43 @@ export function Sidebar({
             ))
           )}
         </div>
+      ) : trashOpen ? (
+        // ---- Papelera ----
+        <div className="sidebar__results">
+          {trashItems.length === 0 ? (
+            <p className="sidebar__empty">La papelera está vacía</p>
+          ) : (
+            trashItems.map((item) => (
+              <div key={item.id} className="trash-item">
+                <span className="trash-item__title">
+                  {item.icon} {item.title || "Sin título"}
+                </span>
+                <span className="trash-item__actions">
+                  <button
+                    title="Restaurar"
+                    onClick={async () => {
+                      await onRestore(item.id);
+                      loadTrash();
+                    }}
+                  >
+                    ↩
+                  </button>
+                  <button
+                    title="Eliminar definitivamente"
+                    onClick={async () => {
+                      if (confirm(`¿Eliminar definitivamente "${item.title || "Sin título"}"? Esta acción no se puede deshacer.`)) {
+                        await onPurge(item.id);
+                        loadTrash();
+                      }
+                    }}
+                  >
+                    ✕
+                  </button>
+                </span>
+              </div>
+            ))
+          )}
+        </div>
       ) : (
         // ---- Árbol de páginas (con drag & drop) ----
         <nav
@@ -203,9 +261,18 @@ export function Sidebar({
         </nav>
       )}
 
-      <button className="sidebar__add" onClick={() => onCreate(null)}>
-        + Nueva página
-      </button>
+      <div className="sidebar__footer">
+        <button className="sidebar__add" onClick={() => onCreate(null)}>
+          + Nueva página
+        </button>
+        <button
+          className={`sidebar__trash-toggle ${trashOpen ? "sidebar__trash-toggle--active" : ""}`}
+          onClick={() => setTrashOpen((o) => !o)}
+          title="Papelera"
+        >
+          🗑 Papelera
+        </button>
+      </div>
     </aside>
   );
 }
@@ -284,12 +351,10 @@ function TreeItem({
             +
           </button>
           <button
-            title="Eliminar página"
+            title="Mover a la papelera"
             onClick={(e) => {
               e.stopPropagation();
-              if (confirm(`¿Eliminar "${node.title || "Sin título"}" y sus subpáginas?`)) {
-                onDelete(node.id);
-              }
+              onDelete(node.id);
             }}
           >
             🗑

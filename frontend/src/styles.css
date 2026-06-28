@@ -164,8 +164,15 @@ body {
   background: var(--border);
 }
 
-.sidebar__add {
+.sidebar__footer {
   margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar__add,
+.sidebar__trash-toggle {
   border: none;
   background: transparent;
   text-align: left;
@@ -176,8 +183,56 @@ body {
   font-size: 14px;
 }
 
-.sidebar__add:hover {
+.sidebar__add:hover,
+.sidebar__trash-toggle:hover {
   background: var(--hover);
+}
+
+.sidebar__trash-toggle--active {
+  background: var(--selected);
+  color: var(--text);
+}
+
+/* ---- Papelera ---- */
+.trash-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: var(--radius);
+  font-size: 14px;
+}
+
+.trash-item:hover {
+  background: var(--hover);
+}
+
+.trash-item__title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+
+.trash-item__actions {
+  display: flex;
+  gap: 2px;
+}
+
+.trash-item__actions button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.trash-item__actions button:hover {
+  background: var(--border);
+  color: var(--text);
 }
 
 /* ---- Buscador ---- */

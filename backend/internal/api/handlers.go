@@ -94,13 +94,62 @@ func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page)
 }
 
+// DeletePage envía una página a la papelera (soft-delete).
 func (h *Handler) DeletePage(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID(r, "id")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "id inválido")
 		return
 	}
-	err = h.store.DeletePage(r.Context(), id)
+	err = h.store.SoftDeletePage(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "página no encontrada")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusNoContent, nil)
+}
+
+// ListTrash devuelve las páginas en la papelera.
+func (h *Handler) ListTrash(w http.ResponseWriter, r *http.Request) {
+	items, err := h.store.ListTrash(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+// RestorePage restaura una página (y su subárbol) desde la papelera.
+func (h *Handler) RestorePage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	err = h.store.RestorePage(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "página no encontrada")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusNoContent, nil)
+}
+
+// PurgePage elimina definitivamente una página de la papelera.
+func (h *Handler) PurgePage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	err = h.store.PurgePage(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "página no encontrada")
 		return

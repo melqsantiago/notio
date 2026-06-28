@@ -37,6 +37,9 @@ func NewRouter(h *Handler, corsOrigins []string) http.Handler {
 		// Búsqueda de texto en páginas y bloques.
 		r.Get("/search", h.Search)
 
+		// Papelera (páginas eliminadas).
+		r.Get("/trash", h.ListTrash)
+
 		r.Route("/pages", func(r chi.Router) {
 			r.Get("/", h.ListPages)
 			r.Post("/", h.CreatePage)
@@ -44,10 +47,14 @@ func NewRouter(h *Handler, corsOrigins []string) http.Handler {
 			r.Route("/{id}", func(r chi.Router) {
 				r.Get("/", h.GetPage)
 				r.Patch("/", h.UpdatePage)
-				r.Delete("/", h.DeletePage)
+				r.Delete("/", h.DeletePage) // soft-delete (a la papelera)
 
 				// Reparentado (mover la página dentro del árbol).
 				r.Put("/move", h.MovePage)
+
+				// Papelera: restaurar o eliminar definitivamente.
+				r.Post("/restore", h.RestorePage)
+				r.Delete("/purge", h.PurgePage)
 
 				// Páginas que enlazan a esta (backlinks).
 				r.Get("/backlinks", h.Backlinks)

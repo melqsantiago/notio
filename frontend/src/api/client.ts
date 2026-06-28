@@ -1,7 +1,7 @@
 // Cliente HTTP de la API de Bodos.
 // Usa rutas relativas (/api): en dev las redirige el proxy de Vite, en
 // producción las sirve Nginx hacia el backend.
-import type { Block, BlockType, Page, BlockContent, SearchResult } from "../types";
+import type { Block, BlockType, Page, BlockContent, SearchResult, TrashItem } from "../types";
 
 // Base configurable en build (Docker) vía VITE_API_BASE_URL; por defecto "/api".
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api";
@@ -42,7 +42,14 @@ export const api = {
     input: Partial<{ title: string; icon: string; parentId: string | null; position: number }>,
   ) => request<Page>(`/pages/${id}/`, { method: "PATCH", body: JSON.stringify(input) }),
 
+  // Soft-delete: envía la página (y sus subpáginas) a la papelera.
   deletePage: (id: string) => request<void>(`/pages/${id}/`, { method: "DELETE" }),
+
+  // ---- Papelera ----
+
+  getTrash: () => request<TrashItem[]>("/trash"),
+  restorePage: (id: string) => request<void>(`/pages/${id}/restore`, { method: "POST" }),
+  purgePage: (id: string) => request<void>(`/pages/${id}/purge`, { method: "DELETE" }),
 
   // Mueve una página bajo otro padre (parentId null = nivel superior).
   movePage: (id: string, parentId: string | null) =>

@@ -63,6 +63,7 @@ func (s *Store) ListPages(ctx context.Context) ([]models.Page, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, parent_id, title, icon, position, created_at, updated_at
 		FROM pages
+		WHERE deleted_at IS NULL
 		ORDER BY position ASC, created_at ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("listando páginas: %w", err)
@@ -148,9 +149,29 @@ func (s *Store) UpdatePage(ctx context.Context, id uuid.UUID, in models.UpdatePa
 	return p, nil
 }
 
-// DeletePage elimina una página. Por la FK ON DELETE CASCADE, también se
-// eliminan sus subpáginas y todos sus bloques.
-func (s *Store) DeletePage(ctx context.Context, id uuid.UUID) error {
+// SoftDeletePage envía una página a la papelera marcando deleted_at, incluyendo
+// todo su subárbol de subpáginas (se restauran/eliminan juntas).
+func (s *Store) SoftDeletePage(ctx context.Context, id uuid.UUID) error {
+	tag, err := s.pool.Exec(ctx, `
+		WITH RECURSIVE descendants AS (
+			SELECT id FROM pages WHERE id = $1
+			UNION ALL
+			SELECT p.id FROM pages p JOIN descendants d ON p.parent_id = d.id
+		)
+		UPDATE pages SET deleted_at = now(), updated_at = now()
+		WHERE id IN (SELECT id FROM descendants) AND deleted_at IS NULL`, id)
+	if err != nil {
+		return fmt.Errorf("enviando a papelera: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// PurgePage elimina una página de forma definitiva. Por la FK ON DELETE CASCADE
+// también se eliminan sus subpáginas y todos sus bloques.
+func (s *Store) PurgePage(ctx context.Context, id uuid.UUID) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM pages WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("eliminando página: %w", err)
@@ -159,6 +180,67 @@ func (s *Store) DeletePage(ctx context.Context, id uuid.UUID) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// RestorePage saca de la papelera una página y todo su subárbol. Si su padre
+// sigue eliminado, la página se mueve a nivel superior para no quedar huérfana.
+func (s *Store) RestorePage(ctx context.Context, id uuid.UUID) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("iniciando transacción: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	tag, err := tx.Exec(ctx, `
+		WITH RECURSIVE descendants AS (
+			SELECT id FROM pages WHERE id = $1
+			UNION ALL
+			SELECT p.id FROM pages p JOIN descendants d ON p.parent_id = d.id
+		)
+		UPDATE pages SET deleted_at = NULL, updated_at = now()
+		WHERE id IN (SELECT id FROM descendants)`, id)
+	if err != nil {
+		return fmt.Errorf("restaurando: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+
+	// Si el padre sigue en la papelera, evita dejar la página huérfana.
+	if _, err := tx.Exec(ctx, `
+		UPDATE pages SET parent_id = NULL
+		WHERE id = $1
+		  AND parent_id IN (SELECT id FROM pages WHERE deleted_at IS NOT NULL)`, id); err != nil {
+		return fmt.Errorf("reubicando página restaurada: %w", err)
+	}
+
+	return tx.Commit(ctx)
+}
+
+// ListTrash devuelve las páginas en la papelera, solo las raíces de cada
+// subárbol eliminado (las subpáginas se gestionan junto a su raíz).
+func (s *Store) ListTrash(ctx context.Context) ([]models.TrashItem, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, title, icon, deleted_at
+		FROM pages
+		WHERE deleted_at IS NOT NULL
+		  AND (parent_id IS NULL
+		       OR parent_id NOT IN (SELECT id FROM pages WHERE deleted_at IS NOT NULL))
+		ORDER BY deleted_at DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("listando papelera: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]models.TrashItem, 0)
+	for rows.Next() {
+		var t models.TrashItem
+		if err := rows.Scan(&t.ID, &t.Title, &t.Icon, &t.DeletedAt); err != nil {
+			return nil, fmt.Errorf("escaneando papelera: %w", err)
+		}
+		items = append(items, t)
+	}
+	return items, rows.Err()
 }
 
 // =========================================================================
@@ -269,8 +351,8 @@ func (s *Store) Search(ctx context.Context, query string) ([]models.SearchResult
 			ORDER BY position ASC
 			LIMIT 1
 		) b ON true
-		WHERE p.title ILIKE '%' || $1 || '%' ESCAPE '\'
-		   OR b.snippet IS NOT NULL
+		WHERE p.deleted_at IS NULL
+		  AND (p.title ILIKE '%' || $1 || '%' ESCAPE '\' OR b.snippet IS NOT NULL)
 		ORDER BY p.updated_at DESC
 		LIMIT 50`, term)
 	if err != nil {
@@ -307,7 +389,7 @@ func (s *Store) Backlinks(ctx context.Context, pageID uuid.UUID) ([]models.Searc
 			ORDER BY position ASC
 			LIMIT 1
 		) b ON true
-		WHERE p.id <> $2
+		WHERE p.id <> $2 AND p.deleted_at IS NULL
 		ORDER BY p.updated_at DESC
 		LIMIT 100`, pattern, pageID)
 	if err != nil {

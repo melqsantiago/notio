@@ -43,6 +43,14 @@ export interface Block {
   updatedAt: string;
 }
 
+// Página en la papelera (eliminada).
+export interface TrashItem {
+  id: string;
+  title: string;
+  icon: string;
+  deletedAt: string;
+}
+
 // Resultado de búsqueda: una página coincidente con vista previa.
 export interface SearchResult {
   pageId: string;

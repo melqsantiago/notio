@@ -96,6 +96,28 @@ export function App() {
     [refreshPages, selectedId],
   );
 
+  // Restaura una página desde la papelera (reaparece en el árbol).
+  const handleRestorePage = useCallback(
+    async (id: string) => {
+      try {
+        await api.restorePage(id);
+        await refreshPages();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error restaurando página");
+      }
+    },
+    [refreshPages],
+  );
+
+  // Elimina definitivamente una página de la papelera.
+  const handlePurgePage = useCallback(async (id: string) => {
+    try {
+      await api.purgePage(id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error eliminando página");
+    }
+  }, []);
+
   // Mueve una página bajo otro padre (o a nivel superior si parentId es null).
   const handleMovePage = useCallback(
     async (id: string, parentId: string | null) => {
@@ -134,6 +156,8 @@ export function App() {
         onCreate={handleCreatePage}
         onDelete={handleDeletePage}
         onMove={handleMovePage}
+        onRestore={handleRestorePage}
+        onPurge={handlePurgePage}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
