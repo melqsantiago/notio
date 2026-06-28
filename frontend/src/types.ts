@@ -1,0 +1,51 @@
+// Tipos compartidos del dominio, alineados con el JSON de la API Go.
+
+export type BlockType =
+  | "paragraph"
+  | "heading_1"
+  | "heading_2"
+  | "heading_3"
+  | "bulleted_list"
+  | "numbered_list"
+  | "to_do"
+  | "quote"
+  | "code"
+  | "divider";
+
+// Contenido flexible de un bloque. Cada tipo usa los campos que necesita.
+export interface BlockContent {
+  text?: string;
+  checked?: boolean; // solo to_do
+  language?: string; // solo code
+}
+
+// Página tal cual la devuelve la API.
+export interface Page {
+  id: string;
+  parentId: string | null;
+  title: string;
+  icon: string;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Bloque tal cual lo devuelve la API.
+export interface Block {
+  id: string;
+  pageId: string;
+  type: BlockType;
+  content: BlockContent;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Representación local de un bloque dentro del editor.
+// 'key' es un identificador estable en cliente para React (independiente del
+// id del servidor, que cambia en cada guardado al reemplazar los bloques).
+export interface EditorBlock {
+  key: string;
+  type: BlockType;
+  content: BlockContent;
+}

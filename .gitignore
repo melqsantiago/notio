@@ -1,0 +1,28 @@
+# ---- Entorno ----
+.env
+*.local
+
+# ---- Go ----
+/backend/bin/
+/backend/tmp/
+*.exe
+*.test
+*.out
+
+# ---- Node / Frontend ----
+node_modules/
+/frontend/dist/
+/frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---- Docker ----
+# (los volúmenes viven fuera del repo)
+
+# ---- Editores / SO ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

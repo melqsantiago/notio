@@ -1,0 +1,69 @@
+# =============================================================================
+# Notio - Orquestación de servicios
+# -----------------------------------------------------------------------------
+# Servicios:
+#   - db       : PostgreSQL 16 (persistencia de páginas y bloques)
+#   - backend  : API REST en Go (compilada dentro de Docker, no requiere Go local)
+#   - frontend : SPA React servida por Nginx
+#
+# Uso:
+#   docker compose up --build
+#   Frontend:  http://localhost:3000
+#   API:       http://localhost:8080/api/health
+# =============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: notio-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-notio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-notio_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-notio}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - notio_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Espera a que Postgres acepte conexiones antes de marcar el servicio sano.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-notio} -d ${POSTGRES_DB:-notio}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: notio-backend
+    restart: unless-stopped
+    environment:
+      # DSN de PostgreSQL. El host 'db' es el nombre del servicio en esta red.
+      DATABASE_URL: postgres://${POSTGRES_USER:-notio}:${POSTGRES_PASSWORD:-notio_dev_password}@db:5432/${POSTGRES_DB:-notio}?sslmode=disable
+      HTTP_ADDR: ":8080"
+      # Orígenes permitidos para CORS (frontend).
+      CORS_ORIGINS: "http://localhost:3000,http://localhost:5173"
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # En producción el frontend llama a la API a través del proxy de Nginx (/api).
+        VITE_API_BASE_URL: /api
+    container_name: notio-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      - backend
+
+volumes:
+  notio_pgdata:
+    driver: local

@@ -1,0 +1,154 @@
+// Package api contiene los handlers HTTP y el enrutado de la API REST.
+package api
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"notio/internal/models"
+	"notio/internal/store"
+)
+
+// Handler agrupa las dependencias de los endpoints (por ahora, el store).
+type Handler struct {
+	store *store.Store
+}
+
+// NewHandler crea un Handler con sus dependencias.
+func NewHandler(s *store.Store) *Handler {
+	return &Handler{store: s}
+}
+
+// parseID extrae y valida un UUID de la ruta.
+func parseID(r *http.Request, key string) (uuid.UUID, error) {
+	return uuid.Parse(chi.URLParam(r, key))
+}
+
+// ---- Páginas ----
+
+func (h *Handler) ListPages(w http.ResponseWriter, r *http.Request) {
+	pages, err := h.store.ListPages(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, pages)
+}
+
+func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
+	var in models.CreatePageInput
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "cuerpo JSON inválido: "+err.Error())
+		return
+	}
+	page, err := h.store.CreatePage(r.Context(), in)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, page)
+}
+
+func (h *Handler) GetPage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	page, err := h.store.GetPage(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "página no encontrada")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	var in models.UpdatePageInput
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "cuerpo JSON inválido: "+err.Error())
+		return
+	}
+	page, err := h.store.UpdatePage(r.Context(), id, in)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "página no encontrada")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (h *Handler) DeletePage(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	err = h.store.DeletePage(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "página no encontrada")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusNoContent, nil)
+}
+
+// ---- Bloques ----
+
+func (h *Handler) ListBlocks(w http.ResponseWriter, r *http.Request) {
+	pageID, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	blocks, err := h.store.ListBlocks(r.Context(), pageID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, blocks)
+}
+
+// ReplaceBlocks reemplaza todos los bloques de una página (autoguardado del editor).
+func (h *Handler) ReplaceBlocks(w http.ResponseWriter, r *http.Request) {
+	pageID, err := parseID(r, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id inválido")
+		return
+	}
+	var in struct {
+		Blocks []models.CreateBlockInput `json:"blocks"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "cuerpo JSON inválido: "+err.Error())
+		return
+	}
+	blocks, err := h.store.ReplaceBlocks(r.Context(), pageID, in.Blocks)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "página no encontrada")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, blocks)
+}

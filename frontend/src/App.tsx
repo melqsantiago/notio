@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "./api/client";
+import type { Page } from "./types";
+import { Sidebar } from "./components/Sidebar";
+import { Editor } from "./components/Editor";
+
+// Componente raíz: gestiona la lista de páginas y cuál está seleccionada.
+export function App() {
+  const [pages, setPages] = useState<Page[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Carga inicial de páginas.
+  const refreshPages = useCallback(async () => {
+    try {
+      const data = await api.listPages();
+      setPages(data);
+      return data;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error cargando páginas");
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      const data = await refreshPages();
+      // Selecciona la primera página disponible al arrancar.
+      if (data.length > 0) setSelectedId((cur) => cur ?? data[0].id);
+      setLoading(false);
+    })();
+  }, [refreshPages]);
+
+  // Crea una página (raíz o subpágina) y la selecciona.
+  const handleCreatePage = useCallback(
+    async (parentId: string | null) => {
+      try {
+        const page = await api.createPage({ parentId });
+        await refreshPages();
+        setSelectedId(page.id);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error creando página");
+      }
+    },
+    [refreshPages],
+  );
+
+  // Elimina una página (y sus hijos por cascada en la BD).
+  const handleDeletePage = useCallback(
+    async (id: string) => {
+      try {
+        await api.deletePage(id);
+        const data = await refreshPages();
+        if (selectedId === id) {
+          setSelectedId(data.length > 0 ? data[0].id : null);
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error eliminando página");
+      }
+    },
+    [refreshPages, selectedId],
+  );
+
+  // Actualiza título/icono de una página en memoria y persiste el cambio.
+  const handlePageMetaChange = useCallback(
+    async (id: string, patch: { title?: string; icon?: string }) => {
+      // Optimista: refleja el cambio de inmediato en la UI.
+      setPages((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+      try {
+        await api.updatePage(id, patch);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error actualizando página");
+      }
+    },
+    [],
+  );
+
+  const selectedPage = pages.find((p) => p.id === selectedId) ?? null;
+
+  return (
+    <div className="app">
+      <Sidebar
+        pages={pages}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+        onCreate={handleCreatePage}
+        onDelete={handleDeletePage}
+      />
+
+      <main className="main">
+        {error && (
+          <div className="banner banner--error" onClick={() => setError(null)}>
+            {error} <span className="banner__close">×</span>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="empty">Cargando…</div>
+        ) : selectedPage ? (
+          <Editor
+            key={selectedPage.id}
+            page={selectedPage}
+            onMetaChange={handlePageMetaChange}
+          />
+        ) : (
+          <div className="empty">
+            <h2>Bienvenido a Notio 👋</h2>
+            <p>Crea tu primera página desde la barra lateral.</p>
+            <button className="btn" onClick={() => handleCreatePage(null)}>
+              + Nueva página
+            </button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
