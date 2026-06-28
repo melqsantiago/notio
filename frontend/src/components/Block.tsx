@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { BlockContent, EditorBlock } from "../types";
 import { placeholderFor } from "../blockTypes";
+import { sanitizeInlineHtml } from "../sanitize";
 
 interface BlockProps {
   block: EditorBlock;
@@ -37,24 +38,27 @@ function caretRect(el: HTMLElement): DOMRect {
 
 // ---------------------------------------------------------------------------
 // Editable: div contentEditable NO controlado por React.
-// Se inicializa el texto una vez al montar y no se vuelve a escribir desde
-// props, evitando saltos del cursor en cada pulsación.
+// El contenido se inicializa una vez al montar (innerHTML saneado) y no se
+// reescribe desde props, evitando saltos del cursor al teclear. Soporta
+// formato inline (negrita, cursiva, enlaces…) almacenado como HTML.
 // ---------------------------------------------------------------------------
 interface EditableProps {
-  initialText: string;
+  dataKey: string;
+  initialHtml: string;
   placeholder: string;
   className: string;
   autoFocus: boolean;
-  onInput: (text: string, rect: DOMRect) => void;
+  // html = innerHTML saneado (para guardar); plain = texto plano (para "/" y vacío).
+  onInput: (html: string, plain: string, rect: DOMRect) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
 }
 
-function Editable({ initialText, placeholder, className, autoFocus, onInput, onKeyDown }: EditableProps) {
+function Editable({ dataKey, initialHtml, placeholder, className, autoFocus, onInput, onKeyDown }: EditableProps) {
   const ref = useRef<HTMLDivElement>(null);
 
-  // Inicializa el texto al montar.
+  // Inicializa el contenido al montar (saneado por seguridad).
   useEffect(() => {
-    if (ref.current) ref.current.textContent = initialText;
+    if (ref.current) ref.current.innerHTML = sanitizeInlineHtml(initialHtml);
     // Solo al montar; el contenido posterior lo gestiona el DOM directamente.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -68,10 +72,17 @@ function Editable({ initialText, placeholder, className, autoFocus, onInput, onK
     <div
       ref={ref}
       className={className}
+      data-key={dataKey}
       contentEditable
       suppressContentEditableWarning
       data-placeholder={placeholder}
-      onInput={(e) => onInput(e.currentTarget.textContent ?? "", caretRect(e.currentTarget))}
+      onInput={(e) =>
+        onInput(
+          sanitizeInlineHtml(e.currentTarget.innerHTML),
+          e.currentTarget.textContent ?? "",
+          caretRect(e.currentTarget),
+        )
+      }
       onKeyDown={onKeyDown}
     />
   );
@@ -87,20 +98,32 @@ export function Block(props: BlockProps) {
   // Manejo común de teclas para bloques de texto.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (props.slashActive) return; // el menú "/" captura las teclas de navegación
-    const curText = e.currentTarget.textContent ?? "";
+
+    // Atajos de formato inline (Ctrl/Cmd + B/I/U).
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === "b" || k === "i" || k === "u") {
+        e.preventDefault();
+        document.execCommand("styleWithCSS", false, "false");
+        document.execCommand(k === "b" ? "bold" : k === "i" ? "italic" : "underline");
+        return;
+      }
+    }
+
+    const plain = e.currentTarget.textContent ?? "";
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       props.onEnter(block.key);
-    } else if (e.key === "Backspace" && curText === "") {
+    } else if (e.key === "Backspace" && plain === "") {
       e.preventDefault();
       props.onDeleteEmpty(block.key);
     }
   };
 
-  // Detecta "/" para abrir el menú de comandos.
-  const handleInput = (t: string, rect: DOMRect) => {
-    props.onChange(block.key, { text: t });
-    if (t.startsWith("/")) props.onSlash(block.key, t.slice(1), rect);
+  // Detecta "/" (sobre texto plano) para abrir el menú de comandos.
+  const handleInput = (html: string, plain: string, rect: DOMRect) => {
+    props.onChange(block.key, { text: html });
+    if (plain.startsWith("/")) props.onSlash(block.key, plain.slice(1), rect);
     else props.onSlash(block.key, null, null);
   };
 
@@ -113,7 +136,7 @@ export function Block(props: BlockProps) {
     );
   }
 
-  // --- Código: textarea ---
+  // --- Código: textarea de texto plano (sin formato inline) ---
   if (block.type === "code") {
     return (
       <div className="block block--code">
@@ -136,7 +159,8 @@ export function Block(props: BlockProps) {
 
   const editable = (
     <Editable
-      initialText={text}
+      dataKey={block.key}
+      initialHtml={text}
       placeholder={placeholderFor(block.type)}
       className={`block__text block__text--${block.type}`}
       autoFocus={props.autoFocus}

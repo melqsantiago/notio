@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { BlockContent, BlockType, EditorBlock, Page } from "../types";
 import { BLOCK_TYPES } from "../blockTypes";
+import { sanitizeInlineHtml } from "../sanitize";
 import { Block } from "./Block";
 import { SlashMenu } from "./SlashMenu";
+import { InlineToolbar } from "./InlineToolbar";
 
 interface EditorProps {
   page: Page;
@@ -31,6 +33,11 @@ export function Editor({ page, onMetaChange }: EditorProps) {
   const [highlight, setHighlight] = useState(0);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  // Drag & drop: índice del bloque que se arrastra y sobre el que se suelta.
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  // Barra flotante de formato (posición de viewport) o null si oculta.
+  const [toolbar, setToolbar] = useState<{ top: number; left: number } | null>(null);
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -132,6 +139,117 @@ export function Editor({ page, onMetaChange }: EditorProps) {
     },
     [],
   );
+
+  // ---- Drag & drop: reordenar bloques ----
+  const moveBlock = useCallback((from: number, to: number) => {
+    setBlocks((prev) => {
+      if (from === to || from < 0 || to < 0 || from >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(from, 1);
+      // Al soltar sobre el bloque `to`, se inserta justo antes de él.
+      const insertAt = from < to ? to - 1 : to;
+      copy.splice(insertAt, 0, moved);
+      return copy;
+    });
+  }, []);
+
+  const handleDragStart = (e: React.DragEvent, index: number) => {
+    setDragIndex(index);
+    e.dataTransfer.effectAllowed = "move";
+    // Necesario en Firefox para iniciar el arrastre.
+    e.dataTransfer.setData("text/plain", String(index));
+  };
+
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDragOverIndex(index);
+  };
+
+  const handleDrop = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    if (dragIndex !== null) moveBlock(dragIndex, index);
+    setDragIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDragIndex(null);
+    setDragOverIndex(null);
+  };
+
+  // ---- Barra de formato inline ----
+  // Persiste en el estado el HTML del bloque activo tras un comando de formato
+  // (algunas mutaciones del DOM no disparan el evento input).
+  const commitActiveBlock = useCallback(() => {
+    const node = window.getSelection()?.anchorNode ?? null;
+    const host = (node?.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null)) ?? null;
+    const editable = host?.closest<HTMLElement>(".block__text");
+    const key = editable?.dataset.key;
+    if (editable && key) {
+      updateBlock(key, { text: sanitizeInlineHtml(editable.innerHTML) });
+    }
+  }, [updateBlock]);
+
+  // Muestra/posiciona la barra si hay texto seleccionado dentro de un bloque.
+  const refreshToolbar = useCallback(() => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      setToolbar(null);
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const node = range.commonAncestorContainer;
+    const host = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element);
+    if (!host?.closest(".block__text")) {
+      setToolbar(null);
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    setToolbar({ top: Math.max(8, rect.top - 44), left: rect.left });
+  }, []);
+
+  const execFormat = useCallback(
+    (command: "bold" | "italic" | "underline") => {
+      document.execCommand("styleWithCSS", false, "false");
+      document.execCommand(command);
+      commitActiveBlock();
+      refreshToolbar();
+    },
+    [commitActiveBlock, refreshToolbar],
+  );
+
+  const execLink = useCallback(() => {
+    const url = prompt("URL del enlace:");
+    if (url) document.execCommand("createLink", false, url);
+    commitActiveBlock();
+    refreshToolbar();
+  }, [commitActiveBlock, refreshToolbar]);
+
+  const execCode = useCallback(() => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    try {
+      const code = document.createElement("code");
+      range.surroundContents(code);
+    } catch {
+      // La selección cruza varios nodos: fallback con insertHTML.
+      document.execCommand("insertHTML", false, `<code>${sel.toString()}</code>`);
+    }
+    commitActiveBlock();
+    setToolbar(null);
+  }, [commitActiveBlock]);
+
+  // Oculta la barra cuando la selección se colapsa (clic simple, teclear, etc.).
+  useEffect(() => {
+    const onSelChange = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) setToolbar(null);
+    };
+    document.addEventListener("selectionchange", onSelChange);
+    return () => document.removeEventListener("selectionchange", onSelChange);
+  }, []);
 
   // ---- Menú "/" ----
   const handleSlash = useCallback((key: string, query: string | null, rect: DOMRect | null) => {
@@ -243,22 +361,41 @@ export function Editor({ page, onMetaChange }: EditorProps) {
         </span>
       </header>
 
-      <div className="editor__body">
+      <div className="editor__body" onMouseUp={refreshToolbar} onKeyUp={refreshToolbar}>
         {loading ? (
           <p className="editor__loading">Cargando contenido…</p>
         ) : (
-          blocks.map((b) => (
-            <Block
+          blocks.map((b, i) => (
+            <div
               key={b.key}
-              block={b}
-              number={numbering[b.key]}
-              autoFocus={focusKey === b.key}
-              slashActive={slash?.key === b.key}
-              onChange={updateBlock}
-              onEnter={insertAfter}
-              onDeleteEmpty={deleteEmpty}
-              onSlash={handleSlash}
-            />
+              className={`block-row ${dragOverIndex === i ? "block-row--dragover" : ""} ${
+                dragIndex === i ? "block-row--dragging" : ""
+              }`}
+              onDragOver={(e) => handleDragOver(e, i)}
+              onDrop={(e) => handleDrop(e, i)}
+            >
+              <div
+                className="block-row__handle"
+                title="Arrastra para reordenar"
+                draggable
+                onDragStart={(e) => handleDragStart(e, i)}
+                onDragEnd={handleDragEnd}
+              >
+                ⠿
+              </div>
+              <div className="block-row__content">
+                <Block
+                  block={b}
+                  number={numbering[b.key]}
+                  autoFocus={focusKey === b.key}
+                  slashActive={slash?.key === b.key}
+                  onChange={updateBlock}
+                  onEnter={insertAfter}
+                  onDeleteEmpty={deleteEmpty}
+                  onSlash={handleSlash}
+                />
+              </div>
+            </div>
           ))
         )}
       </div>
@@ -270,6 +407,16 @@ export function Editor({ page, onMetaChange }: EditorProps) {
           top={slash.top}
           left={slash.left}
           onSelect={applySlash}
+        />
+      )}
+
+      {toolbar && (
+        <InlineToolbar
+          top={toolbar.top}
+          left={toolbar.left}
+          onCommand={execFormat}
+          onCode={execCode}
+          onLink={execLink}
         />
       )}
     </div>
