@@ -134,7 +134,7 @@ export function Sidebar({
       <div className="sidebar__search">
         <input
           type="search"
-          placeholder="🔍 Buscar…"
+          placeholder="🔍 Buscar…  (Ctrl K)"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

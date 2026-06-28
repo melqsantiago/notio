@@ -3,6 +3,7 @@ import { api } from "./api/client";
 import type { Page } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { Editor } from "./components/Editor";
+import { CommandPalette } from "./components/CommandPalette";
 
 type Theme = "light" | "dark";
 
@@ -20,12 +21,25 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   // Aplica el tema al <html> y lo persiste.
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("notio-theme", theme);
   }, [theme]);
+
+  // Atajo global Ctrl/Cmd+K para abrir/cerrar la paleta de comandos.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((t) => (t === "dark" ? "light" : "dark"));
@@ -149,6 +163,16 @@ export function App() {
           </div>
         )}
       </main>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        pages={pages}
+        onSelectPage={setSelectedId}
+        onCreatePage={() => handleCreatePage(null)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
     </div>
   );
 }
