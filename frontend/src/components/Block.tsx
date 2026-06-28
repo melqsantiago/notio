@@ -109,6 +109,73 @@ function Editable({ dataKey, initialHtml, placeholder, className, autoFocus, onI
 }
 
 // ---------------------------------------------------------------------------
+// CodeBlock: textarea de código que crece en altura según su contenido
+// (sin scroll interno), de modo que la nota se adapta al tamaño del código.
+// ---------------------------------------------------------------------------
+interface CodeBlockProps {
+  block: EditorBlock;
+  autoFocus: boolean;
+  onChange: (key: string, content: Partial<BlockContent>) => void;
+  onDeleteEmpty: (key: string) => void;
+}
+
+function CodeBlock({ block, autoFocus, onChange, onDeleteEmpty }: CodeBlockProps) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const language = block.content.language ?? "plain";
+
+  // Ajusta la altura del textarea a su contenido.
+  const autoResize = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  };
+
+  // Ajusta al montar (para contenido ya existente al cargar la página).
+  useEffect(() => {
+    autoResize();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="block block--code">
+      <div className="block__code-header">
+        <select
+          className="block__code-lang"
+          value={language}
+          onChange={(e) => onChange(block.key, { language: e.target.value })}
+        >
+          {CODE_LANGUAGES.map((l) => (
+            <option key={l.value} value={l.value}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <textarea
+        ref={ref}
+        className="block__code"
+        defaultValue={block.content.text ?? ""}
+        placeholder={placeholderFor("code")}
+        autoFocus={autoFocus}
+        spellCheck={false}
+        rows={1}
+        onChange={(e) => {
+          onChange(block.key, { text: e.target.value });
+          autoResize();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Backspace" && e.currentTarget.value === "") {
+            e.preventDefault();
+            onDeleteEmpty(block.key);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Block: renderiza un bloque según su tipo.
 // ---------------------------------------------------------------------------
 export function Block(props: BlockProps) {
@@ -185,39 +252,15 @@ export function Block(props: BlockProps) {
     );
   }
 
-  // --- Código: textarea de texto plano con selector de lenguaje ---
+  // --- Código: textarea auto-expandible con selector de lenguaje ---
   if (block.type === "code") {
-    const language = block.content.language ?? "plain";
     return (
-      <div className="block block--code">
-        <div className="block__code-header">
-          <select
-            className="block__code-lang"
-            value={language}
-            onChange={(e) => props.onChange(block.key, { language: e.target.value })}
-          >
-            {CODE_LANGUAGES.map((l) => (
-              <option key={l.value} value={l.value}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <textarea
-          className="block__code"
-          defaultValue={text}
-          placeholder={placeholderFor("code")}
-          autoFocus={props.autoFocus}
-          spellCheck={false}
-          onChange={(e) => props.onChange(block.key, { text: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === "Backspace" && e.currentTarget.value === "") {
-              e.preventDefault();
-              props.onDeleteEmpty(block.key);
-            }
-          }}
-        />
-      </div>
+      <CodeBlock
+        block={block}
+        autoFocus={props.autoFocus}
+        onChange={props.onChange}
+        onDeleteEmpty={props.onDeleteEmpty}
+      />
     );
   }
 

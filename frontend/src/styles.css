@@ -592,9 +592,13 @@ body {
 }
 
 .block__code {
+  display: block;
   width: 100%;
-  min-height: 60px;
-  resize: vertical;
+  box-sizing: border-box;
+  /* Crece en altura según el contenido (la altura la fija JS); sin scroll interno. */
+  resize: none;
+  overflow: hidden;
+  min-height: 2.6em;
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   font-size: 13.5px;
   line-height: 1.5;
@@ -604,6 +608,8 @@ body {
   padding: 12px;
   color: var(--text);
   outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Divisor */
